@@ -702,6 +702,16 @@
   <input id="inputWordImage" type="file" class="hidden" accept="image/*" />
 
   <!-- Bundled Offline Engines -->
+    <!-- Error Detector -->
+  <script>
+    window._micahErrs = [];
+    window.addEventListener('error', function (e) {
+      var src = (e.filename || '').split('/').pop() || 'script';
+      window._micahErrs.push(src + ' (line ' + (e.lineno || '?') + '): ' + (e.message || 'Error'));
+    });
+  </script>
+
+  <!-- Bundled Offline Engines -->
   <script src="libs/jszip.min.js"></script>
   <script src="libs/mammoth.browser.min.js"></script>
   <script src="libs/xlsx.full.min.js"></script>
@@ -711,5 +721,25 @@
   <script src="app-core.js"></script>
   <script src="app-editors.js"></script>
   <script src="app-tools.js"></script>
+
+  <!-- Intro Fail-Safe -->
+  <script>
+    setTimeout(function () {
+      var sp = document.getElementById('splashScreen');
+      if (sp) sp.classList.add('fade-out');
+      if (!window.MicahApp) window._micahErrs.push('app-core.js አልሰራም (ኮዱ ተቆርጧል ወይም ስህተት አለው)');
+      else if (!window.MicahApp.Utils) window._micahErrs.push('app-editors.js አልሰራም (ኮዱ ተቆርጧል ወይም ፋይሉ የለም)');
+      if (window._micahErrs.length) {
+        var box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:10px;right:10px;top:66px;z-index:99999;background:#7F1D1D;color:#FEF2F2;border:1.5px solid #F87171;border-radius:12px;padding:10px 12px;font-size:12px;max-height:42vh;overflow:auto;word-break:break-word;';
+        box.innerHTML = '<b>⚠️ Error Found:</b><br>' + window._micahErrs.join('<br>');
+        document.body.appendChild(box);
+      }
+    }, 1500);
+  </script>
 </body>
 </html>
+
+</body>
+</html>
+
