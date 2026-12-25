@@ -1,4 +1,4 @@
-/* MICAH Office - Turbo Speed Engine, 2-Store History & Unlimited Lazy PDF */
+/* MICAH Office v3.1 - Zero-Copy Instant Opener, 2-Store History & Turbo PDF */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
     App.renderRecent();
   };
 
-  App.saveToHistory = async (name, bytes, source) => {
+  App.saveToHistory = async (name, bytes, source, sizeHint) => {
     try {
       const db = await getFastDB();
       const id = String(name || 'document').toLowerCase();
@@ -63,7 +63,8 @@
       const canStore = !!(bytes && bytes.byteLength > 0 && bytes.byteLength <= MAX_BLOB_BYTES);
       const meta = {
         id, name: name || 'Document', type: App.getExt(name),
-        size: bytes ? bytes.byteLength : 0, source: source || 'Opened',
+        size: bytes ? bytes.byteLength : (sizeHint || 0),
+        source: source || 'Opened',
         date: new Date().toLocaleDateString(), ts: Date.now(),
         fav: existing ? !!existing.fav : false,
         hasBlob: canStore
@@ -116,9 +117,7 @@
         tx.objectStore(BLOB_STORE).clear();
         tx.oncomplete = res;
       });
-      App.historyItems = [];
-      App.renderRecent();
-      App.toast(App.t('msgCleared'));
+      App.historyItems = []; App.renderRecent(); App.toast(App.t('msgCleared'));
     } catch (e) {}
   };
 
@@ -173,7 +172,7 @@
       list.appendChild(row);
     });
   };
-  /* ==================== 2. INSTANT FILE OPENER & TURBO PDF ENGINE ==================== */
+  /* ==================== 2. TURBO LAZY PDF ENGINE ==================== */
   const MAX_CANVASES = 7;
   let pdfObserver = null;
   let pageMetas = [];
@@ -185,20 +184,33 @@
   let activeHitKey = '';
   let currentVisiblePage = 1;
   let pdfTextCache = {};
+  let activeBlobUrl = null;
 
-  function cleanupPdfViewer() {
+  function resetPdfViews() {
     renderToken++;
     renderQueue = [];
     if (pdfObserver) { pdfObserver.disconnect(); pdfObserver = null; }
     pageMetas.forEach((m) => { if (m.canvas) { m.canvas.width = 1; m.canvas.height = 1; } });
     pageMetas = [];
     renderedLRU = [];
+    const jb = App.$('pdfJumpBar');
+    if (jb) jb.classList.add('hidden');
+  }
+
+  function releaseActiveDocument() {
+    resetPdfViews();
     activePdfQuery = '';
     activeHitKey = '';
     currentVisiblePage = 1;
     pdfTextCache = {};
-    const jb = App.$('pdfJumpBar');
-    if (jb) jb.classList.add('hidden');
+    if (App.readerState.pdfDoc && App.readerState.pdfDoc.destroy) {
+      try { App.readerState.pdfDoc.destroy(); } catch (e) {}
+    }
+    App.readerState.pdfDoc = null;
+    if (activeBlobUrl) {
+      try { URL.revokeObjectURL(activeBlobUrl); } catch (e) {}
+      activeBlobUrl = null;
+    }
   }
 
   function updatePdfPageBadge() {
@@ -227,8 +239,7 @@
     if (!activePdfQuery || !tcItems) return;
     const ql = activePdfQuery.toLowerCase(), qLen = activePdfQuery.length;
     tcItems.forEach((it, itemIdx) => {
-      const str = String(it.str || '');
-      if (!str.trim()) return;
+      const str = String(it.str || ''); if (!str.trim()) return;
       const low = str.toLowerCase();
       let pos = 0, idx;
       while ((idx = low.indexOf(ql, pos)) !== -1) {
@@ -256,8 +267,7 @@
   }
 
   async function renderSinglePdfPage(pageNum, forceHighlights) {
-    const rs = App.readerState;
-    const meta = pageMetas[pageNum - 1];
+    const rs = App.readerState, meta = pageMetas[pageNum - 1];
     if (!rs.pdfDoc || !meta) return;
     const token = renderToken;
 
@@ -274,7 +284,7 @@
     }
 
     if (meta.rendering) {
-      while (meta.rendering && token === renderToken) await new Promise((r) => setTimeout(r, 35));
+      while (meta.rendering && token === renderToken) await new Promise((r) => setTimeout(r, 30));
       if (forceHighlights && meta.rendered) await renderSinglePdfPage(pageNum, true);
       return;
     }
@@ -283,13 +293,11 @@
     try {
       const page = await rs.pdfDoc.getPage(pageNum);
       if (token !== renderToken) return;
-
       const baseVP = page.getViewport({ scale: 1 });
       const container = App.$('readerContent');
       const availW = Math.max(260, (container.clientWidth || window.innerWidth) - 28);
       const fitScale = availW / baseVP.width;
       const zoomFactor = (rs.pdfScale || 1.25) / 1.25;
-      // Optimal mobile DPR (fast rendering + sharp text)
       const dpr = Math.min(window.devicePixelRatio || 1.25, 1.35);
       const renderScale = fitScale * zoomFactor * dpr;
 
@@ -305,7 +313,6 @@
 
       await page.render({ canvasContext: meta.canvas.getContext('2d', { alpha: false }), viewport }).promise;
       if (token !== renderToken) return;
-
       meta.rendered = true;
       touchLRU(pageNum);
       if (activePdfQuery) {
@@ -332,124 +339,30 @@
         renderQueue.sort((a, b) => Math.abs(a.pageNum - currentVisiblePage) - Math.abs(b.pageNum - currentVisiblePage));
         const job = renderQueue.shift();
         await renderSinglePdfPage(job.pageNum, job.forceHighlights);
-        await new Promise((r) => setTimeout(r, 10));
+        await new Promise((r) => setTimeout(r, 8));
       }
     } finally { isQueueRunning = false; }
   }
 
-  /* Fast Non-Blocking File Opener */
-  App.openFileFromArrayBuffer = async (name, arrayBuffer, fromHistory) => {
-    const ext = App.getExt(name);
-    const bytes = new Uint8Array(arrayBuffer);
-
-    const rs = App.readerState;
-    rs.open = true; rs.type = ext; rs.name = name; rs.bytes = bytes;
-    rs.html = ''; rs.text = ''; rs.sheets = null; rs.activeSheetName = '';
-    rs.slides = null; rs.pdfDoc = null; rs.pdfPageItems = []; rs.pdfScale = 1.25;
-    rs.darkMode = !App.settings.paperDefault; rs.searchHits = []; rs.searchIdx = -1;
-
-    App.$('readerFileName').textContent = name;
-    App.$('readerFileBadge').textContent = ext.toUpperCase();
-    App.$('readerContent').classList.toggle('dark-reader', rs.darkMode);
-    App.$('readerSearchBar').classList.add('hidden');
-    App.$('readerSearchInput').value = '';
-    App.$('readerSearchResult').textContent = '';
-
-    App.$('readerModal').classList.remove('hidden');
-    App.showLoading(App.t('msgOpening'));
-    // Let loading overlay paint immediately
-    await new Promise((r) => requestAnimationFrame(r));
-
-    try {
-      if (ext === 'pdf') await App.renderPdfReader(bytes);
-      else if (ext === 'docx') await App.renderDocxReader(arrayBuffer);
-      else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') await App.renderExcelReader(arrayBuffer);
-      else if (ext === 'pptx') await App.renderPptxReader(arrayBuffer);
-      else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
-        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) }));
-        App.$('readerContent').innerHTML = `<div style="text-align:center;"><img src="${blobUrl}" style="max-width:100%;border-radius:12px;"/></div>`;
-      } else {
-        const text = new TextDecoder('utf-8').decode(bytes);
-        rs.text = text;
-        const paper = document.createElement('div'); paper.className = 'reader-paper';
-        const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;font-family:inherit;';
-        pre.textContent = text; paper.appendChild(pre);
-        const rc = App.$('readerContent'); rc.innerHTML = ''; rc.appendChild(paper);
-      }
-    } catch (err) {
-      App.$('readerContent').innerHTML = `<div class="reader-paper"><h3>Unable to read file</h3><p>${App.escapeHtml(err.message || err)}</p></div>`;
-    } finally {
-      App.hideLoading();
-      // Save to history AFTER document is visible so opening is instant
-      if (!fromHistory) {
-        setTimeout(() => { App.saveToHistory(name, bytes, 'Opened'); }, 1100);
-      }
-    }
-  };
-
-  /* Fast Chunked Excel Reader (Instant on large spreadsheets) */
-  App.renderExcelReader = async (arrayBuffer) => {
-    if (!window.XLSX) throw new Error('Excel engine not loaded');
-    const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
-    App.readerState.sheets = {};
-    wb.SheetNames.forEach((n) => { App.readerState.sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' }); });
-
-    const container = App.$('readerContent'); container.innerHTML = '';
-    const tabBar = document.createElement('div'); tabBar.className = 'sheet-tabs';
-    const tableWrap = document.createElement('div'); tableWrap.className = 'reader-table-wrap';
-
-    const drawRows = (sheetName, limit) => {
-      const rows = App.readerState.sheets[sheetName] || [];
-      const slice = limit ? rows.slice(0, limit) : rows;
-      let html = '<table>';
-      for (let r = 0; r < slice.length; r++) {
-        html += '<tr>';
-        const row = slice[r] || [];
-        for (let c = 0; c < row.length; c++) {
-          html += r === 0 ? `<th>${App.escapeHtml(row[c])}</th>` : `<td>${App.escapeHtml(row[c])}</td>`;
-        }
-        html += '</tr>';
-      }
-      html += '</table>';
-      if (limit && rows.length > limit) {
-        html += `<div style="padding:10px;text-align:center;"><button id="btnLoadAllExcel" class="btn-blue small-btn">Load All ${rows.length} Rows</button></div>`;
-      }
-      tableWrap.innerHTML = html;
-      const moreBtn = App.$('btnLoadAllExcel');
-      if (moreBtn) moreBtn.addEventListener('click', () => drawRows(sheetName, 0));
-    };
-
-    const showSheet = (sheetName) => {
-      tabBar.querySelectorAll('.sheet-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.sheet === sheetName));
-      App.readerState.activeSheetName = sheetName;
-      App.readerState.text = (App.readerState.sheets[sheetName] || []).map((r) => r.join(' ')).join('\n');
-      drawRows(sheetName, 250);
-    };
-
-    wb.SheetNames.forEach((n) => {
-      const btn = document.createElement('button'); btn.className = 'sheet-tab-btn'; btn.dataset.sheet = n; btn.textContent = n;
-      btn.addEventListener('click', () => showSheet(n)); tabBar.appendChild(btn);
-    });
-    container.append(tabBar, tableWrap);
-    if (wb.SheetNames.length) showSheet(wb.SheetNames[0]);
-  };
-
-  App.renderPdfReader = async (bytes) => {
+  async function renderPdfFromSource(source) {
     if (!window.pdfjsLib) throw new Error('PDF engine not loaded');
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
-    cleanupPdfViewer();
-    App.readerState.pdfDoc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
-    currentVisiblePage = 1;
+    resetPdfViews();
+    activePdfQuery = ''; activeHitKey = ''; currentVisiblePage = 1; pdfTextCache = {};
+    App.readerState.pdfDoc = await pdfjsLib.getDocument(source).promise;
     updatePdfPageBadge();
     await App.drawPdfPages();
+  }
+
+  App.renderPdfReader = async (bytes) => {
+    await renderPdfFromSource({ data: bytes.slice() });
   };
 
   App.drawPdfPages = async () => {
     const rs = App.readerState, pdf = rs.pdfDoc;
     if (!pdf) return;
-    const keepPage = currentVisiblePage || 1, keepQuery = activePdfQuery, keepKey = activeHitKey;
-    cleanupPdfViewer();
-    activePdfQuery = keepQuery; activeHitKey = keepKey;
+    const keepPage = currentVisiblePage || 1;
+    resetPdfViews();
     currentVisiblePage = Math.min(keepPage, pdf.numPages);
 
     const container = App.$('readerContent'); container.innerHTML = '';
@@ -480,32 +393,231 @@
       pageMetas[currentVisiblePage - 1].wrap.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
     updatePdfPageBadge();
-
-    // Render ONLY the visible page first so spinner hides immediately!
     await renderSinglePdfPage(currentVisiblePage, !!activePdfQuery);
 
-    // Then attach lazy observer for all remaining pages
     pdfObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (!entry.isIntersecting) return;
         const p = parseInt(entry.target.dataset.page, 10);
-        if (!isNaN(p)) {
-          currentVisiblePage = p;
-          updatePdfPageBadge();
-          enqueuePageRender(p, false);
-        }
+        if (!isNaN(p)) { currentVisiblePage = p; updatePdfPageBadge(); enqueuePageRender(p, false); }
       });
     }, { root: container, rootMargin: '260px 0px', threshold: 0.01 });
     pageMetas.forEach((m) => pdfObserver.observe(m.wrap));
 
     if (currentVisiblePage < pdf.numPages) enqueuePageRender(currentVisiblePage + 1, !!activePdfQuery);
   };
-  /* ==================== 3. FULL-DOC SEARCH & GO-TO-PAGE ==================== */
+  /* ==================== 3. ZERO-COPY INSTANT OPENERS (NO PRE-DELAY) ==================== */
+  function prepReaderUI(name, ext) {
+    releaseActiveDocument();
+    const rs = App.readerState;
+    rs.open = true; rs.type = ext; rs.name = name; rs.bytes = null;
+    rs.sourceFile = null; rs.sourceUrl = null;
+    rs.html = ''; rs.text = ''; rs.sheets = null; rs.activeSheetName = '';
+    rs.slides = null; rs.pdfDoc = null; rs.pdfPageItems = []; rs.pdfScale = 1.25;
+    rs.darkMode = !App.settings.paperDefault; rs.searchHits = []; rs.searchIdx = -1;
+
+    App.$('readerFileName').textContent = name;
+    App.$('readerFileBadge').textContent = ext.toUpperCase();
+    App.$('readerContent').classList.toggle('dark-reader', rs.darkMode);
+    App.$('readerContent').innerHTML = '';
+    App.$('readerSearchBar').classList.add('hidden');
+    App.$('readerSearchInput').value = '';
+    App.$('readerSearchResult').textContent = '';
+    App.$('readerModal').classList.remove('hidden');
+    App.showLoading(App.t('msgOpening'));
+  }
+
+  async function ensureReaderBytes() {
+    const rs = App.readerState;
+    if (rs.bytes) return rs.bytes;
+    if (rs.sourceFile) {
+      rs.bytes = new Uint8Array(await rs.sourceFile.arrayBuffer());
+      return rs.bytes;
+    }
+    if (rs.sourceUrl) {
+      const resp = await fetch(rs.sourceUrl);
+      rs.bytes = new Uint8Array(await resp.arrayBuffer());
+      return rs.bytes;
+    }
+    return null;
+  }
+
+  async function openZeroCopyFile(file) {
+    const name = file.name || 'Document';
+    const ext = App.getExt(name);
+    prepReaderUI(name, ext);
+    await new Promise((r) => requestAnimationFrame(r));
+
+    const rs = App.readerState;
+    rs.sourceFile = file;
+
+    try {
+      if (ext === 'pdf') {
+        activeBlobUrl = URL.createObjectURL(file);
+        rs.sourceUrl = activeBlobUrl;
+        await renderPdfFromSource({ url: activeBlobUrl });
+      } else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+        activeBlobUrl = URL.createObjectURL(file);
+        rs.sourceUrl = activeBlobUrl;
+        App.$('readerContent').innerHTML = `<div style="text-align:center;"><img src="${activeBlobUrl}" style="max-width:100%;border-radius:12px;"/></div>`;
+      } else {
+        const buf = await file.arrayBuffer();
+        rs.bytes = new Uint8Array(buf);
+        if (ext === 'docx') await App.renderDocxReader(buf);
+        else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') await App.renderExcelReader(buf);
+        else if (ext === 'pptx') await App.renderPptxReader(buf);
+        else {
+          const text = new TextDecoder('utf-8').decode(rs.bytes);
+          rs.text = text;
+          const paper = document.createElement('div'); paper.className = 'reader-paper';
+          const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;font-family:inherit;';
+          pre.textContent = text; paper.appendChild(pre);
+          App.$('readerContent').appendChild(paper);
+        }
+      }
+    } catch (err) {
+      App.$('readerContent').innerHTML = `<div class="reader-paper"><h3>Unable to read file</h3><p>${App.escapeHtml(err.message || err)}</p></div>`;
+    } finally {
+      App.hideLoading();
+      setTimeout(async () => {
+        try {
+          if (file.size <= MAX_BLOB_BYTES) {
+            const b = rs.bytes || new Uint8Array(await file.arrayBuffer());
+            if (App.readerState.name === name && !App.readerState.bytes) App.readerState.bytes = b;
+            App.saveToHistory(name, b, 'Opened', file.size);
+          } else {
+            App.saveToHistory(name, null, 'Opened', file.size);
+          }
+        } catch (e) {}
+      }, 1200);
+    }
+  }
+
+  /* Zero-Base64 Native Stream Opener (Telegram / File Manager) */
+  window.onNativeFileOpened = async (payload) => {
+    try {
+      if (!payload) return;
+      const name = payload.name || 'Document';
+      if (payload.url) {
+        const ext = App.getExt(name);
+        prepReaderUI(name, ext);
+        await new Promise((r) => requestAnimationFrame(r));
+        const rs = App.readerState;
+        rs.sourceUrl = payload.url;
+        try {
+          if (ext === 'pdf') {
+            await renderPdfFromSource({ url: payload.url });
+          } else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+            App.$('readerContent').innerHTML = `<div style="text-align:center;"><img src="${payload.url}" style="max-width:100%;border-radius:12px;"/></div>`;
+          } else {
+            const buf = await (await fetch(payload.url)).arrayBuffer();
+            rs.bytes = new Uint8Array(buf);
+            if (ext === 'docx') await App.renderDocxReader(buf);
+            else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') await App.renderExcelReader(buf);
+            else if (ext === 'pptx') await App.renderPptxReader(buf);
+            else {
+              const text = new TextDecoder('utf-8').decode(rs.bytes);
+              rs.text = text;
+              const paper = document.createElement('div'); paper.className = 'reader-paper';
+              const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;font-family:inherit;';
+              pre.textContent = text; paper.appendChild(pre);
+              App.$('readerContent').appendChild(paper);
+            }
+          }
+        } catch (err) {
+          App.$('readerContent').innerHTML = `<div class="reader-paper"><h3>Unable to read file</h3><p>${App.escapeHtml(err.message || err)}</p></div>`;
+        } finally {
+          App.hideLoading();
+          setTimeout(async () => {
+            try {
+              const b = rs.bytes || (await ensureReaderBytes());
+              App.saveToHistory(name, b && b.byteLength <= MAX_BLOB_BYTES ? b : null, 'Opened', b ? b.byteLength : 0);
+            } catch (e) {}
+          }, 1400);
+        }
+        return;
+      }
+      if (payload.base64) {
+        App.openFileFromArrayBuffer(name, App.base64ToUint8(payload.base64).buffer, false);
+      }
+    } catch (e) { App.hideLoading(); App.toast('Open error: ' + e.message); }
+  };
+
+  App.openFileFromArrayBuffer = async (name, arrayBuffer, fromHistory) => {
+    const ext = App.getExt(name);
+    const bytes = new Uint8Array(arrayBuffer);
+    prepReaderUI(name, ext);
+    App.readerState.bytes = bytes;
+    await new Promise((r) => requestAnimationFrame(r));
+
+    try {
+      if (ext === 'pdf') await App.renderPdfReader(bytes);
+      else if (ext === 'docx') await App.renderDocxReader(arrayBuffer);
+      else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') await App.renderExcelReader(arrayBuffer);
+      else if (ext === 'pptx') await App.renderPptxReader(arrayBuffer);
+      else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) }));
+        App.$('readerContent').innerHTML = `<div style="text-align:center;"><img src="${activeBlobUrl}" style="max-width:100%;border-radius:12px;"/></div>`;
+      } else {
+        const text = new TextDecoder('utf-8').decode(bytes);
+        App.readerState.text = text;
+        const paper = document.createElement('div'); paper.className = 'reader-paper';
+        const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;font-family:inherit;';
+        pre.textContent = text; paper.appendChild(pre);
+        App.$('readerContent').appendChild(paper);
+      }
+    } catch (err) {
+      App.$('readerContent').innerHTML = `<div class="reader-paper"><h3>Unable to read file</h3><p>${App.escapeHtml(err.message || err)}</p></div>`;
+    } finally {
+      App.hideLoading();
+      if (!fromHistory) setTimeout(() => { App.saveToHistory(name, bytes, 'Opened', bytes.byteLength); }, 1100);
+    }
+  };
+
+  App.renderExcelReader = async (arrayBuffer) => {
+    if (!window.XLSX) throw new Error('Excel engine not loaded');
+    const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+    App.readerState.sheets = {};
+    wb.SheetNames.forEach((n) => { App.readerState.sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' }); });
+    const container = App.$('readerContent'); container.innerHTML = '';
+    const tabBar = document.createElement('div'); tabBar.className = 'sheet-tabs';
+    const tableWrap = document.createElement('div'); tableWrap.className = 'reader-table-wrap';
+
+    const drawRows = (sheetName, limit) => {
+      const rows = App.readerState.sheets[sheetName] || [];
+      const slice = limit ? rows.slice(0, limit) : rows;
+      let html = '<table>';
+      for (let r = 0; r < slice.length; r++) {
+        html += '<tr>';
+        const row = slice[r] || [];
+        for (let c = 0; c < row.length; c++) html += r === 0 ? `<th>${App.escapeHtml(row[c])}</th>` : `<td>${App.escapeHtml(row[c])}</td>`;
+        html += '</tr>';
+      }
+      html += '</table>';
+      if (limit && rows.length > limit) html += `<div style="padding:10px;text-align:center;"><button id="btnLoadAllExcel" class="btn-blue small-btn">Load All ${rows.length} Rows</button></div>`;
+      tableWrap.innerHTML = html;
+      const moreBtn = App.$('btnLoadAllExcel');
+      if (moreBtn) moreBtn.addEventListener('click', () => drawRows(sheetName, 0));
+    };
+
+    const showSheet = (sheetName) => {
+      tabBar.querySelectorAll('.sheet-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.sheet === sheetName));
+      App.readerState.activeSheetName = sheetName;
+      App.readerState.text = (App.readerState.sheets[sheetName] || []).map((r) => r.join(' ')).join('\n');
+      drawRows(sheetName, 250);
+    };
+    wb.SheetNames.forEach((n) => {
+      const btn = document.createElement('button'); btn.className = 'sheet-tab-btn'; btn.dataset.sheet = n; btn.textContent = n;
+      btn.addEventListener('click', () => showSheet(n)); tabBar.appendChild(btn);
+    });
+    container.append(tabBar, tableWrap);
+    if (wb.SheetNames.length) showSheet(wb.SheetNames[0]);
+  };
+  /* ==================== 4. FULL-DOC SEARCH, GO-TO-PAGE & INSTANT HOOKS ==================== */
   function scrollReaderToEl(el) {
     const container = App.$('readerContent');
     if (!container || !el) return;
-    const cRect = container.getBoundingClientRect();
-    const eRect = el.getBoundingClientRect();
+    const cRect = container.getBoundingClientRect(), eRect = el.getBoundingClientRect();
     const top = container.scrollTop + (eRect.top - cRect.top) - Math.round(container.clientHeight * 0.36);
     const left = container.scrollLeft + (eRect.left - cRect.left) - Math.round(container.clientWidth * 0.25);
     container.scrollTo({ top: Math.max(0, top), left: Math.max(0, left), behavior: 'smooth' });
@@ -524,17 +636,14 @@
   }
 
   async function jumpToHit(index) {
-    const rs = App.readerState;
-    if (!rs.searchHits.length) return;
+    const rs = App.readerState; if (!rs.searchHits.length) return;
     rs.searchIdx = (index + rs.searchHits.length) % rs.searchHits.length;
     const cur = rs.searchHits[rs.searchIdx];
 
     if (rs.type === 'pdf') {
       activeHitKey = cur.key;
-      const meta = pageMetas[cur.page - 1];
-      if (!meta) return;
-      currentVisiblePage = cur.page;
-      updatePdfPageBadge();
+      const meta = pageMetas[cur.page - 1]; if (!meta) return;
+      currentVisiblePage = cur.page; updatePdfPageBadge();
       meta.wrap.scrollIntoView({ behavior: 'auto', block: 'start' });
       await renderSinglePdfPage(cur.page, true);
       App.$('readerContent').querySelectorAll('.pdf-hl-box.active-hit').forEach((b) => b.classList.remove('active-hit'));
@@ -580,11 +689,8 @@
           }
         }
       } finally { App.hideLoading(); }
-
       if (!hits.length) { App.$('readerSearchResult').textContent = App.t('msgNoMatch'); App.toast('No match found'); return; }
-      rs.searchHits = hits;
-      await jumpToHit(0);
-      return;
+      rs.searchHits = hits; await jumpToHit(0); return;
     }
 
     const root = App.$('readerContent');
@@ -606,8 +712,7 @@
       textNode.parentNode.replaceChild(frag, textNode);
     });
     if (!hits.length) { App.$('readerSearchResult').textContent = App.t('msgNoMatch'); App.toast('No match found'); return; }
-    rs.searchHits = hits;
-    await jumpToHit(0);
+    rs.searchHits = hits; await jumpToHit(0);
   }
 
   function injectJumpToPageBar() {
@@ -653,7 +758,20 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    // Faster Splash Screen
+    setTimeout(() => { const sp = App.$('splashScreen'); if (sp) sp.classList.add('fade-out'); }, 280);
+
     injectJumpToPageBar();
+
+    // Replace inputOpenAny so Zero-Copy opener fires IMMEDIATELY before reading bytes
+    const openInput = replaceEl('inputOpenAny');
+    if (openInput) {
+      openInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) openZeroCopyFile(f);
+      });
+    }
+
     const inp = replaceEl('readerSearchInput'), go = replaceEl('btnReaderSearchGo');
     const next = replaceEl('btnSearchNext'), prev = replaceEl('btnSearchPrev'), close = replaceEl('btnSearchClose');
     if (go) go.addEventListener('click', runFullSearch);
@@ -661,7 +779,24 @@
     if (next) next.addEventListener('click', () => jumpToHit(App.readerState.searchIdx + 1));
     if (prev) prev.addEventListener('click', () => jumpToHit(App.readerState.searchIdx - 1));
     if (close) close.addEventListener('click', () => { clearAllHighlights(); App.$('readerSearchBar').classList.add('hidden'); App.$('readerSearchResult').textContent = ''; });
-    if (App.$('btnReaderClose')) App.$('btnReaderClose').addEventListener('click', cleanupPdfViewer);
+    if (App.$('btnReaderClose')) App.$('btnReaderClose').addEventListener('click', releaseActiveDocument);
+
+    // Ensure Save / Share / Convert / Edit load bytes lazily if opened via Zero-Copy
+    const wrapNeedsBytes = (key) => {
+      const orig = App[key];
+      if (!orig) return;
+      App[key] = async () => {
+        if (!App.readerState.bytes) {
+          App.showLoading(App.t('msgProcessing'));
+          try { await ensureReaderBytes(); } finally { App.hideLoading(); }
+        }
+        return orig();
+      };
+    };
+    wrapNeedsBytes('onReaderSaveCopy');
+    wrapNeedsBytes('onReaderShare');
+    wrapNeedsBytes('onReaderSaveAs');
+    wrapNeedsBytes('onReaderConvert');
 
     const origEdit = App.onReaderEdit;
     if (origEdit) {
