@@ -71,7 +71,7 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean jsReady = false;
     private File cameraPhotoFile = null;
 
-    // Handshake queue so cold-start & warm-start files never get lost
+    // Two-way handshake queue for cold-start and warm-start external files
     private final Object pendingLock = new Object();
     private String pendingNativeJson = null;
 
@@ -80,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
     private PdfRenderer pdfRenderer = null;
     private ParcelFileDescriptor pdfPfd = null;
     private volatile int currentPdfDocId = 0;
+    private volatile long lastPdfOpenedAt = 0L;
     private volatile Uri currentNativeUri = null;
     private volatile File currentNativeTempFile = null;
     private volatile String currentNativeName = "Document.pdf";
@@ -239,9 +240,14 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Start preparing incoming file IMMEDIATELY while WebView loads
         handleIncomingIntent(getIntent());
         webView.loadUrl(APP_URL);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pageLoaded) notifyJsCheckPending();
     }
 
     @Override
@@ -500,6 +506,7 @@ public class MainActivity extends AppCompatActivity {
                         currentNativeTempFile = tempFile;
                         currentPdfDocId++;
                         docId = currentPdfDocId;
+                        lastPdfOpenedAt = System.currentTimeMillis();
                         pageCount = pdfRenderer.getPageCount();
                         if (pageCount > 0) {
                             PdfRenderer.Page p0 = pdfRenderer.openPage(0);
@@ -526,7 +533,6 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
-                // Cache non-PDF external files so temporary Telegram/FileManager permissions never expire mid-load
                 File tempOther = new File(getCacheDir(), "native_file_active");
                 try (InputStream in = openStreamForUri(uri);
                      FileOutputStream out = new FileOutputStream(tempOther)) {
@@ -652,6 +658,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void closeNativePdf() {
+            if (System.currentTimeMillis() - lastPdfOpenedAt < 1500) return;
             closeNativePdfInternal();
         }
 
