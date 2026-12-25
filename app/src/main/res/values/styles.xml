@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MicahOffice" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/electric_blue</item>
+        <item name="colorPrimaryVariant">@color/midnight_navy</item>
+        <item name="colorSecondary">@color/electric_cyan</item>
+        <item name="android:windowBackground">@color/midnight_navy</item>
+        <item name="android:statusBarColor">@color/midnight_navy</item>
+        <item name="android:navigationBarColor">@color/midnight_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
