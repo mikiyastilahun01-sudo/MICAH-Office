@@ -1,12 +1,18 @@
 package com.micah.office;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,6 +38,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
@@ -55,6 +62,23 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean pageLoaded = false;
     private Uri pendingIncomingUri = null;
+    private File cameraPhotoFile = null;
+
+    private final ActivityResultLauncher<String> cameraPermLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    launchCameraInternal();
+                } else {
+                    Toast.makeText(this, "Camera permission is required to scan", Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    private final ActivityResultLauncher<Uri> takePictureLauncher =
+            registerForActivityResult(new ActivityResultContracts.TakePicture(), success -> {
+                if (Boolean.TRUE.equals(success) && cameraPhotoFile != null && cameraPhotoFile.exists()) {
+                    processCapturedCameraPhoto(cameraPhotoFile);
+                }
+            });
 
     private final ActivityResultLauncher<Intent> filePickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -75,7 +99,6 @@ public class MainActivity extends AppCompatActivity {
                 filePathCallback.onReceiveValue(results);
                 filePathCallback = null;
             });
-
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -122,38 +145,26 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (url.startsWith("https://appassets.androidplatform.net/")) {
-                    return false;
-                }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Exception ignored) {
-                }
+                if (url.startsWith("https://appassets.androidplatform.net/")) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
                 return true;
             }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
-            public boolean onShowFileChooser(WebView webView,
-                                             ValueCallback<Uri[]> callback,
-                                             FileChooserParams params) {
-                if (filePathCallback != null) {
-                    filePathCallback.onReceiveValue(null);
-                }
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = callback;
 
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-
-                // Always allow picking all document types without Android MIME-filter blocking
                 boolean onlyImages = false;
                 String[] acceptTypes = params.getAcceptTypes();
                 if (acceptTypes != null && acceptTypes.length == 1 && "image/*".equals(acceptTypes[0])) {
                     onlyImages = true;
                 }
                 intent.setType(onlyImages ? "image/*" : "*/*");
-
                 if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
@@ -183,6 +194,65 @@ public class MainActivity extends AppCompatActivity {
         handleIncomingIntent(getIntent());
         webView.loadUrl(APP_URL);
     }
+
+    private void launchCameraInternal() {
+        try {
+            File dir = new File(getCacheDir(), "shared");
+            if (!dir.exists()) dir.mkdirs();
+            cameraPhotoFile = new File(dir, "scan_" + System.currentTimeMillis() + ".jpg");
+            Uri photoUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", cameraPhotoFile);
+            takePictureLauncher.launch(photoUri);
+        } catch (Exception e) {
+            Toast.makeText(this, "Camera failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void processCapturedCameraPhoto(File file) {
+        new Thread(() -> {
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+
+                int sample = 1;
+                int maxSide = Math.max(bounds.outWidth, bounds.outHeight);
+                while (maxSide / sample > 1600) sample *= 2;
+
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                Bitmap bmp = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+                if (bmp == null) throw new Exception("Cannot decode photo");
+
+                try {
+                    ExifInterface exif = new ExifInterface(file.getAbsolutePath());
+                    int orient = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                    int rot = 0;
+                    if (orient == ExifInterface.ORIENTATION_ROTATE_90) rot = 90;
+                    else if (orient == ExifInterface.ORIENTATION_ROTATE_180) rot = 180;
+                    else if (orient == ExifInterface.ORIENTATION_ROTATE_270) rot = 270;
+                    if (rot != 0) {
+                        Matrix m = new Matrix();
+                        m.postRotate(rot);
+                        Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                        if (rotated != bmp) bmp.recycle();
+                        bmp = rotated;
+                    }
+                } catch (Exception ignored) {}
+
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos);
+                bmp.recycle();
+
+                String dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                JSONObject payload = new JSONObject();
+                payload.put("dataUrl", dataUrl);
+                String js = "window.onCameraPhotoCaptured && window.onCameraPhotoCaptured(" + payload.toString() + ");";
+                runOnUiThread(() -> webView.evaluateJavascript(js, null));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Photo error: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }).start();
+    }
     @Override
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
@@ -194,11 +264,8 @@ public class MainActivity extends AppCompatActivity {
         if (intent == null) return;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
             Uri uri = intent.getData();
-            if (pageLoaded) {
-                deliverUriToWebView(uri);
-            } else {
-                pendingIncomingUri = uri;
-            }
+            if (pageLoaded) deliverUriToWebView(uri);
+            else pendingIncomingUri = uri;
         }
     }
 
@@ -212,11 +279,9 @@ public class MainActivity extends AppCompatActivity {
 
                 InputStream is = resolver.openInputStream(uri);
                 if (is == null) return;
-
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 byte[] chunk = new byte[16384];
-                int n;
-                int total = 0;
+                int n, total = 0;
                 while ((n = is.read(chunk)) != -1) {
                     total += n;
                     if (total > MAX_OPEN_FILE_BYTES) {
@@ -233,7 +298,6 @@ public class MainActivity extends AppCompatActivity {
                 payload.put("name", fileName);
                 payload.put("mime", mimeType);
                 payload.put("base64", base64);
-
                 String js = "window.onNativeFileOpened && window.onNativeFileOpened(" + payload.toString() + ");";
                 runOnUiThread(() -> webView.evaluateJavascript(js, null));
             } catch (Exception e) {
@@ -266,6 +330,18 @@ public class MainActivity extends AppCompatActivity {
     private class AndroidBridge {
 
         @JavascriptInterface
+        public void openCamera() {
+            runOnUiThread(() -> {
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    launchCameraInternal();
+                } else {
+                    cameraPermLauncher.launch(Manifest.permission.CAMERA);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String saveFile(String fileName, String mimeType, String base64Data) {
             JSONObject res = new JSONObject();
             try {
@@ -293,9 +369,7 @@ public class MainActivity extends AppCompatActivity {
                         dir.mkdirs();
                     }
                     File outFile = new File(dir, safeName);
-                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                        fos.write(bytes);
-                    }
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) { fos.write(bytes); }
                     savedPath = outFile.getAbsolutePath();
                 }
 
@@ -303,11 +377,7 @@ public class MainActivity extends AppCompatActivity {
                 res.put("fileName", safeName);
                 res.put("path", savedPath);
             } catch (Exception e) {
-                try {
-                    res.put("ok", false);
-                    res.put("error", e.getMessage());
-                } catch (Exception ignored) {
-                }
+                try { res.put("ok", false); res.put("error", e.getMessage()); } catch (Exception ignored) {}
             }
             return res.toString();
         }
@@ -318,32 +388,18 @@ public class MainActivity extends AppCompatActivity {
                 String safeName = sanitizeFileName(fileName);
                 String safeMime = (mimeType == null || mimeType.isEmpty()) ? "*/*" : mimeType;
                 byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-
                 File shareDir = new File(getCacheDir(), "shared");
                 if (!shareDir.exists()) shareDir.mkdirs();
                 File file = new File(shareDir, safeName);
-                try (FileOutputStream fos = new FileOutputStream(file)) {
-                    fos.write(bytes);
-                }
-
-                Uri uri = FileProvider.getUriForFile(
-                        MainActivity.this,
-                        getPackageName() + ".fileprovider",
-                        file
-                );
-
+                try (FileOutputStream fos = new FileOutputStream(file)) { fos.write(bytes); }
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", file);
                 Intent shareIntent = new Intent(Intent.ACTION_SEND);
                 shareIntent.setType(safeMime);
                 shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
                 shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-                runOnUiThread(() ->
-                        startActivity(Intent.createChooser(shareIntent, "Share via MICAH Office"))
-                );
+                runOnUiThread(() -> startActivity(Intent.createChooser(shareIntent, "Share via MICAH Office")));
             } catch (Exception e) {
-                runOnUiThread(() ->
-                        Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_SHORT).show()
-                );
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
         }
 
@@ -358,29 +414,22 @@ public class MainActivity extends AppCompatActivity {
                         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                             return assetLoader.shouldInterceptRequest(request.getUrl());
                         }
-
                         @Override
                         public void onPageFinished(WebView view, String url) {
-                            PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                            if (printManager != null) {
-                                String jobName = (title == null || title.trim().isEmpty()) ? "MICAH_Office_Document" : title.trim();
-                                PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                            PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                            if (pm != null) {
+                                String job = (title == null || title.trim().isEmpty()) ? "MICAH_Office_Document" : title.trim();
+                                PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(job);
                                 PrintAttributes attrs = new PrintAttributes.Builder()
                                         .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
                                         .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 300, 300))
                                         .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                                         .build();
-                                printManager.print(jobName, adapter, attrs);
+                                pm.print(job, adapter, attrs);
                             }
                         }
                     });
-                    printWebView.loadDataWithBaseURL(
-                            "https://appassets.androidplatform.net/assets/",
-                            htmlContent,
-                            "text/html",
-                            "UTF-8",
-                            null
-                    );
+                    printWebView.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/", htmlContent, "text/html", "UTF-8", null);
                 } catch (Exception e) {
                     Toast.makeText(MainActivity.this, "Print failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 }
@@ -389,12 +438,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void openExternalUrl(String url) {
-            runOnUiThread(() -> {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Exception ignored) {
-                }
-            });
+            runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {} });
         }
 
         @JavascriptInterface
@@ -403,19 +447,16 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void exitApp() {
-            runOnUiThread(() -> finish());
-        }
+        public void exitApp() { runOnUiThread(() -> finish()); }
 
         @JavascriptInterface
         public String getAppInfo() {
             JSONObject info = new JSONObject();
             try {
-                info.put("version", "2.0.0");
+                info.put("version", "3.0.0");
                 info.put("sdk", Build.VERSION.SDK_INT);
                 info.put("device", Build.MANUFACTURER + " " + Build.MODEL);
-            } catch (Exception ignored) {
-            }
+            } catch (Exception ignored) {}
             return info.toString();
         }
     }
