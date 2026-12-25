@@ -101,7 +101,6 @@
       msgNoMatch: '0/0', msgCleared: 'ሂስትሪ ጸድቷል', msgBackExit: 'ለመውጣት እንደገና Back ይጫኑ'
     }
   };
-
   const App = (window.MicahApp = {
     lang: 'en',
     activeTab: 'home',
@@ -134,7 +133,7 @@
     if (App.$('settingLangSelect')) App.$('settingLangSelect').value = App.lang;
   };
 
-  App.showLoading = (msg) => { App.$('loadingText').textContent = msg \vert{}\vert{} App.t('msgProcessing'); App.$('loadingOverlay').classList.remove('hidden'); };
+  App.showLoading = (msg) => { App.$('loadingText').textContent = msg || App.t('msgProcessing'); App.$('loadingOverlay').classList.remove('hidden'); };
   App.hideLoading = () => App.$('loadingOverlay').classList.add('hidden');
 
   let toastTimer = null;
@@ -160,7 +159,8 @@
 
   App.getExt = (name) => { const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/); return m ? m[1] : 'txt'; };
   App.formatBytes = (b) => (!b || b < 1024) ? (b || 0) + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
-  /* -------- IndexedDB Real Offline File History -------- */
+
+  /* IndexedDB Offline File History */
   let dbPromise = null;
   function getHistoryDB() {
     if (dbPromise) return dbPromise;
@@ -238,8 +238,7 @@
       App.historyItems = []; App.renderRecent(); App.toast(App.t('msgCleared'));
     } catch (e) {}
   };
-
-  /* -------- Save, Share, Print & Modals -------- */
+  /* Save, Share, Print, Modals & Navigation */
   App.saveBinaryFile = (fileName, mimeType, u8Bytes) => {
     const b64 = App.uint8ToBase64(u8Bytes);
     App.saveToHistory(fileName, u8Bytes, 'Saved');
@@ -297,22 +296,18 @@
   };
 
   App.openFindReplaceModal = (onConfirm) => {
-    App.$('frFindInput').value = '';
-    App.$('frReplaceInput').value = '';
+    App.$('frFindInput').value = ''; App.$('frReplaceInput').value = '';
     App.findReplaceHandler = onConfirm;
     App.$('findReplaceModal').classList.remove('hidden');
     setTimeout(() => App.$('frFindInput').focus(), 80);
   };
 
-  /* -------- Navigation & Create Hub -------- */
   App.switchTab = (tabName) => {
     App.activeTab = tabName;
     document.querySelectorAll('.tab-view').forEach((s) => s.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
-    const target = App.$('tab-' + tabName);
-    if (target) target.classList.add('active');
-    const navBtn = document.querySelector(`.nav-item[data-tab="${tabName}"]`);
-    if (navBtn) navBtn.classList.add('active');
+    const target = App.$('tab-' + tabName); if (target) target.classList.add('active');
+    const navBtn = document.querySelector(`.nav-item[data-tab="${tabName}"]`); if (navBtn) navBtn.classList.add('active');
     App.$('fabCreate').classList.toggle('hidden', tabName !== 'home');
     if (tabName === 'create' && App.activeEditor === 'hub') App.showCreateHub();
   };
@@ -328,8 +323,7 @@
     App.switchTab('create');
     App.$('createHubView').classList.add('hidden');
     document.querySelectorAll('.editor-panel').forEach((p) => p.classList.remove('active'));
-    const panel = App.$('editor-' + edName);
-    if (panel) panel.classList.add('active');
+    const panel = App.$('editor-' + edName); if (panel) panel.classList.add('active');
   };
 
   App.badgeForType = (ext) => {
@@ -384,7 +378,7 @@
       list.appendChild(row);
     });
   };
-  /* -------- Clean Reader & Pixel-Accurate Search Highlighting -------- */
+  /* Clean Reader Engines (PDF, DOCX, Excel, PPTX, TXT, Images) */
   App.openFileFromArrayBuffer = async (name, arrayBuffer, fromHistory) => {
     const ext = App.getExt(name);
     const bytes = new Uint8Array(arrayBuffer);
@@ -394,8 +388,7 @@
     rs.open = true; rs.type = ext; rs.name = name; rs.bytes = bytes;
     rs.html = ''; rs.text = ''; rs.sheets = null; rs.activeSheetName = '';
     rs.slides = null; rs.pdfDoc = null; rs.pdfPageItems = []; rs.pdfScale = 1.25;
-    rs.darkMode = !App.settings.paperDefault;
-    rs.searchHits = []; rs.searchIdx = -1;
+    rs.darkMode = !App.settings.paperDefault; rs.searchHits = []; rs.searchIdx = -1;
 
     App.$('readerFileName').textContent = name;
     App.$('readerFileBadge').textContent = ext.toUpperCase();
@@ -441,52 +434,34 @@
   };
 
   App.drawPdfPages = async () => {
-    const pdf = App.readerState.pdfDoc;
-    if (!pdf) return;
-    const container = App.$('readerContent');
-    container.innerHTML = '';
+    const pdf = App.readerState.pdfDoc; if (!pdf) return;
+    const container = App.$('readerContent'); container.innerHTML = '';
     const maxPages = Math.min(pdf.numPages, 40);
-    App.readerState.pdfPageItems = [];
-    let allText = '';
+    App.readerState.pdfPageItems = []; let allText = '';
 
     for (let p = 1; p <= maxPages; p++) {
       const page = await pdf.getPage(p);
       const viewport = page.getViewport({ scale: App.readerState.pdfScale });
-
       const wrap = document.createElement('div');
-      wrap.className = 'pdf-page-wrap';
-      wrap.dataset.page = String(p);
+      wrap.className = 'pdf-page-wrap'; wrap.dataset.page = String(p);
       wrap.innerHTML = `<div class="pdf-page-badge">Page ${p} / ${pdf.numPages}</div>`;
-
-      const inner = document.createElement('div');
-      inner.className = 'pdf-page-inner';
-      const canvas = document.createElement('canvas');
-      canvas.className = 'pdf-page-canvas';
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const hlLayer = document.createElement('div');
-      hlLayer.className = 'pdf-hl-layer';
-      hlLayer.dataset.hlPage = String(p);
-
-      inner.append(canvas, hlLayer);
-      wrap.appendChild(inner);
-      container.appendChild(wrap);
+      const inner = document.createElement('div'); inner.className = 'pdf-page-inner';
+      const canvas = document.createElement('canvas'); canvas.className = 'pdf-page-canvas';
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      const hlLayer = document.createElement('div'); hlLayer.className = 'pdf-hl-layer';
+      inner.append(canvas, hlLayer); wrap.appendChild(inner); container.appendChild(wrap);
 
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-
-      const itemsMeta = [];
-      let pageStr = '';
+      const itemsMeta = []; let pageStr = '';
       try {
         const tc = await page.getTextContent();
         tc.items.forEach((it) => {
-          const str = String(it.str || '');
-          if (!str.trim()) return;
+          const str = String(it.str || ''); if (!str.trim()) return;
           pageStr += str + ' ';
           const tx = pdfjsLib.Util.transform(viewport.transform, it.transform);
           const fontH = Math.hypot(tx[2], tx[3]) || Math.abs(tx[0]) || 12;
-          const x = tx[4];
-          const y = tx[5] - fontH * 0.85;
-          const w = (it.width ? it.width * viewport.scale : fontH * str.length * 0.52);
+          const x = tx[4], y = tx[5] - fontH * 0.85;
+          const w = it.width ? it.width * viewport.scale : fontH * str.length * 0.52;
           itemsMeta.push({
             str,
             leftPct: Math.max(0, (x / viewport.width) * 100),
@@ -555,7 +530,7 @@
         <div style="white-space:pre-wrap;font-size:14px;line-height:1.55;">${App.escapeHtml(s.body || '(No text)')}</div>
       </div>`).join('');
   };
-  /* -------- Fixed Exact-Location Scroll & Highlight Search (PDF + All Docs) -------- */
+  /* Exact Highlight & Scroll Search + Reader ⋮ Menu + Init */
   function clearReaderHighlights() {
     const root = App.$('readerContent');
     root.querySelectorAll('mark.search-hit').forEach((m) => {
@@ -564,8 +539,7 @@
       parent.normalize();
     });
     root.querySelectorAll('.pdf-hl-layer').forEach((l) => { l.innerHTML = ''; });
-    App.readerState.searchHits = [];
-    App.readerState.searchIdx = -1;
+    App.readerState.searchHits = []; App.readerState.searchIdx = -1;
   }
 
   function scrollReaderToEl(targetEl) {
@@ -579,8 +553,7 @@
   }
 
   function jumpToSearchHit(index) {
-    const rs = App.readerState;
-    if (!rs.searchHits.length) return;
+    const rs = App.readerState; if (!rs.searchHits.length) return;
     rs.searchIdx = (index + rs.searchHits.length) % rs.searchHits.length;
     rs.searchHits.forEach((h) => h.el.classList.remove('active-hit'));
     const cur = rs.searchHits[rs.searchIdx];
@@ -595,8 +568,7 @@
     clearReaderHighlights();
     const q = (App.$('readerSearchInput').value || '').trim();
     if (!q) { App.$('readerSearchResult').textContent = ''; return; }
-    const rs = App.readerState;
-    const ql = q.toLowerCase();
+    const rs = App.readerState, ql = q.toLowerCase();
 
     if (rs.type === 'pdf') {
       const hits = [];
@@ -610,10 +582,8 @@
             const subW = Math.max(1.8, (q.length / len) * it.widthPct);
             const box = document.createElement('div');
             box.className = 'pdf-hl-box';
-            box.style.left = subLeft + '%';
-            box.style.top = it.topPct + '%';
-            box.style.width = Math.min(100 - subLeft, subW) + '%';
-            box.style.height = it.heightPct + '%';
+            box.style.left = subLeft + '%'; box.style.top = it.topPct + '%';
+            box.style.width = Math.min(100 - subLeft, subW) + '%'; box.style.height = it.heightPct + '%';
             pg.hlLayer.appendChild(box);
             hits.push({ el: box, page: pg.page });
             pos = idx + q.length;
@@ -621,76 +591,42 @@
         });
       });
       if (!hits.length) { App.$('readerSearchResult').textContent = App.t('msgNoMatch'); App.toast('No match found'); return; }
-      rs.searchHits = hits;
-      jumpToSearchHit(0);
-      return;
+      rs.searchHits = hits; jumpToSearchHit(0); return;
     }
 
     const root = App.$('readerContent');
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-    const nodes = [];
-    let n;
-    while ((n = walker.nextNode())) {
-      if (n.nodeValue && n.nodeValue.toLowerCase().includes(ql)) nodes.push(n);
-    }
-
+    const nodes = []; let n;
+    while ((n = walker.nextNode())) { if (n.nodeValue && n.nodeValue.toLowerCase().includes(ql)) nodes.push(n); }
     const hits = [];
     nodes.forEach((textNode) => {
       const text = textNode.nodeValue, lower = text.toLowerCase();
-      const frag = document.createDocumentFragment();
-      let pos = 0, idx;
+      const frag = document.createDocumentFragment(); let pos = 0, idx;
       while ((idx = lower.indexOf(ql, pos)) !== -1) {
         if (idx > pos) frag.appendChild(document.createTextNode(text.slice(pos, idx)));
-        const mark = document.createElement('mark');
-        mark.className = 'search-hit';
+        const mark = document.createElement('mark'); mark.className = 'search-hit';
         mark.textContent = text.slice(idx, idx + q.length);
-        frag.appendChild(mark);
-        hits.push({ el: mark, page: 0 });
+        frag.appendChild(mark); hits.push({ el: mark, page: 0 });
         pos = idx + q.length;
       }
       if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
       textNode.parentNode.replaceChild(frag, textNode);
     });
-
     if (!hits.length) { App.$('readerSearchResult').textContent = App.t('msgNoMatch'); App.toast('No match found'); return; }
-    rs.searchHits = hits;
-    jumpToSearchHit(0);
+    rs.searchHits = hits; jumpToSearchHit(0);
   }
 
-  /* -------- Reader ⋮ Menu (All Reader Options Together) -------- */
   function openReaderMenu() {
     const rs = App.readerState;
     const opts = [
-      {
-        label: 'Search in File', icon: '🔍', badgeCls: 'badge-word',
-        onClick: () => { App.$('readerSearchBar').classList.remove('hidden'); setTimeout(() => App.$('readerSearchInput').focus(), 60); }
-      },
-      {
-        label: 'Edit Document', icon: '✏️', badgeCls: 'badge-excel',
-        onClick: () => { if (App.onReaderEdit) App.onReaderEdit(); }
-      },
-      {
-        label: 'Save Copy', icon: '💾', badgeCls: 'badge-excel',
-        onClick: () => { if (App.onReaderSaveCopy) App.onReaderSaveCopy(); }
-      },
-      {
-        label: 'Save As...', icon: '📝', badgeCls: 'badge-word',
-        onClick: () => { if (App.onReaderSaveAs) App.onReaderSaveAs(); }
-      },
-      {
-        label: 'Share File', icon: '↗', badgeCls: 'badge-ppt',
-        onClick: () => { if (App.onReaderShare) App.onReaderShare(); }
-      },
-      {
-        label: rs.darkMode ? 'Light Paper Mode' : 'Dark Read Mode', icon: '🌗', badgeCls: 'badge-txt',
-        onClick: () => { rs.darkMode = !rs.darkMode; App.$('readerContent').classList.toggle('dark-reader', rs.darkMode); }
-      },
-      {
-        label: 'Print', icon: '🖨️', badgeCls: 'badge-txt',
-        onClick: () => App.printHtmlToPdf(rs.name, rs.html || `<pre style="white-space:pre-wrap;">${App.escapeHtml(rs.text)}</pre>`)
-      }
+      { label: 'Search in File', icon: '🔍', badgeCls: 'badge-word', onClick: () => { App.$('readerSearchBar').classList.remove('hidden'); setTimeout(() => App.$('readerSearchInput').focus(), 60); } },
+      { label: 'Edit Document', icon: '✏️', badgeCls: 'badge-excel', onClick: () => App.onReaderEdit && App.onReaderEdit() },
+      { label: 'Save Copy', icon: '💾', badgeCls: 'badge-excel', onClick: () => App.onReaderSaveCopy && App.onReaderSaveCopy() },
+      { label: 'Save As...', icon: '📝', badgeCls: 'badge-word', onClick: () => App.onReaderSaveAs && App.onReaderSaveAs() },
+      { label: 'Share File', icon: '↗', badgeCls: 'badge-ppt', onClick: () => App.onReaderShare && App.onReaderShare() },
+      { label: rs.darkMode ? 'Light Paper Mode' : 'Dark Read Mode', icon: '🌗', badgeCls: 'badge-txt', onClick: () => { rs.darkMode = !rs.darkMode; App.$('readerContent').classList.toggle('dark-reader', rs.darkMode); } },
+      { label: 'Print', icon: '🖨️', badgeCls: 'badge-txt', onClick: () => App.printHtmlToPdf(rs.name, rs.html || `<pre style="white-space:pre-wrap;">${App.escapeHtml(rs.text)}</pre>`) }
     ];
-
     if (rs.type === 'pdf') {
       opts.splice(2, 0,
         { label: 'Convert to Word', icon: 'W', badgeCls: 'badge-word', onClick: () => App.onReaderConvert && App.onReaderConvert() },
@@ -698,14 +634,11 @@
         { label: 'Zoom Out (−)', icon: '➖', badgeCls: 'badge-pdf', onClick: async () => { rs.pdfScale = Math.max(0.75, rs.pdfScale - 0.25); App.showLoading('Zooming...'); await App.drawPdfPages(); App.hideLoading(); } }
       );
     } else if (rs.type === 'docx' || rs.type === 'pptx') {
-      opts.splice(2, 0,
-        { label: 'Export to PDF', icon: 'PDF', badgeCls: 'badge-pdf', onClick: () => App.onReaderConvert && App.onReaderConvert() }
-      );
+      opts.splice(2, 0, { label: 'Export to PDF', icon: 'PDF', badgeCls: 'badge-pdf', onClick: () => App.onReaderConvert && App.onReaderConvert() });
     }
     App.openExportModal('⋮ ' + rs.name, opts);
   }
 
-  /* -------- Core Initialization -------- */
   document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => App.$('splashScreen').classList.add('fade-out'), 800);
     try { App.applyLanguage(localStorage.getItem(LANG_KEY) || 'en'); } catch (e) { App.applyLanguage('en'); }
@@ -720,38 +653,23 @@
       try { const info = JSON.parse(AndroidBridge.getAppInfo()); App.$('deviceInfoText').textContent = `${info.device} • Android API ${info.sdk}`; } catch (e) {}
     }
 
-    // Language Switches
-    App.$('btnLangToggle').addEventListener('click', () => {
-      const next = App.lang === 'en' ? 'am' : 'en';
-      App.applyLanguage(next); App.toast(next === 'en' ? 'Language: English' : 'ቋንቋ: አማርኛ');
-    });
-    App.$('settingLangSelect').addEventListener('change', (e) => {
-      App.applyLanguage(e.target.value); App.toast(e.target.value === 'en' ? 'Language: English' : 'ቋንቋ: አማርኛ');
-    });
-
-    // Bottom Nav, FAB & Back-to-Hub
+    App.$('btnLangToggle').addEventListener('click', () => { const next = App.lang === 'en' ? 'am' : 'en'; App.applyLanguage(next); App.toast(next === 'en' ? 'Language: English' : 'ቋንቋ: አማርኛ'); });
+    App.$('settingLangSelect').addEventListener('change', (e) => { App.applyLanguage(e.target.value); App.toast(e.target.value === 'en' ? 'Language: English' : 'ቋንቋ: አማርኛ'); });
     document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => App.switchTab(b.dataset.tab)));
     App.$('fabCreate').addEventListener('click', () => { App.showCreateHub(); App.switchTab('create'); });
     document.querySelectorAll('[data-back-hub]').forEach((b) => b.addEventListener('click', () => App.showCreateHub()));
 
-    // 5-Ribbon Tab Switcher (Word, Excel, Slides)
     document.querySelectorAll('.ribbon-tabs').forEach((bar) => {
-      const grp = bar.dataset.ribbonGroup;
-      const body = document.querySelector(`.ribbon-body[data-ribbon-body="${grp}"]`);
+      const body = document.querySelector(`.ribbon-body[data-ribbon-body="${bar.dataset.ribbonGroup}"]`);
       bar.querySelectorAll('.r-tab').forEach((tab) => {
         tab.addEventListener('click', () => {
           bar.querySelectorAll('.r-tab').forEach((t) => t.classList.remove('active'));
           tab.classList.add('active');
-          if (body) {
-            body.querySelectorAll('.ribbon-pane').forEach((p) => p.classList.remove('active'));
-            const pane = App.$(tab.dataset.rtab);
-            if (pane) pane.classList.add('active');
-          }
+          if (body) { body.querySelectorAll('.ribbon-pane').forEach((p) => p.classList.remove('active')); const pane = App.$(tab.dataset.rtab); if (pane) pane.classList.add('active'); }
         });
       });
     });
 
-    // Home Actions
     const triggerOpen = () => { App.$('inputOpenAny').value = ''; App.$('inputOpenAny').click(); };
     App.$('btnQuickOpen').addEventListener('click', triggerOpen);
     App.$('homeOpenBtn').addEventListener('click', triggerOpen);
@@ -760,28 +678,14 @@
       document.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
       chip.classList.add('active'); App.currentFilter = chip.dataset.filter; App.renderRecent();
     }));
-    App.$('inputOpenAny').addEventListener('change', async (e) => {
-      const f = e.target.files && e.target.files[0]; if (!f) return;
-      App.openFileFromArrayBuffer(f.name, await f.arrayBuffer(), false);
-    });
+    App.$('inputOpenAny').addEventListener('change', async (e) => { const f = e.target.files && e.target.files[0]; if (f) App.openFileFromArrayBuffer(f.name, await f.arrayBuffer(), false); });
 
-    // Shared Modal Controls
     App.$('btnSaveAsCancel').addEventListener('click', () => App.$('saveAsModal').classList.add('hidden'));
-    App.$('btnSaveAsConfirm').addEventListener('click', () => {
-      const name = (App.$('saveAsNameInput').value || 'MICAH_Document').trim();
-      const fmt = App.$('saveAsFormatSelect').value;
-      App.$('saveAsModal').classList.add('hidden');
-      if (App.saveAsHandler) App.saveAsHandler(name, fmt);
-    });
+    App.$('btnSaveAsConfirm').addEventListener('click', () => { const n = (App.$('saveAsNameInput').value || 'MICAH_Document').trim(); const fmt = App.$('saveAsFormatSelect').value; App.$('saveAsModal').classList.add('hidden'); if (App.saveAsHandler) App.saveAsHandler(n, fmt); });
     App.$('btnExportClose').addEventListener('click', () => App.$('exportModal').classList.add('hidden'));
     App.$('btnFrCancel').addEventListener('click', () => App.$('findReplaceModal').classList.add('hidden'));
-    App.$('btnFrConfirm').addEventListener('click', () => {
-      const find = App.$('frFindInput').value, rep = App.$('frReplaceInput').value;
-      App.$('findReplaceModal').classList.add('hidden');
-      if (App.findReplaceHandler && find) App.findReplaceHandler(find, rep);
-    });
+    App.$('btnFrConfirm').addEventListener('click', () => { const find = App.$('frFindInput').value, rep = App.$('frReplaceInput').value; App.$('findReplaceModal').classList.add('hidden'); if (App.findReplaceHandler && find) App.findReplaceHandler(find, rep); });
 
-    // Reader Header & Search Controls
     App.$('btnReaderClose').addEventListener('click', () => { App.readerState.open = false; App.$('readerModal').classList.add('hidden'); });
     App.$('btnReaderMenu').addEventListener('click', openReaderMenu);
     App.$('btnReaderSearchGo').addEventListener('click', runReaderSearch);
@@ -790,7 +694,6 @@
     App.$('btnSearchPrev').addEventListener('click', () => jumpToSearchHit(App.readerState.searchIdx - 1));
     App.$('btnSearchClose').addEventListener('click', () => { clearReaderHighlights(); App.$('readerSearchBar').classList.add('hidden'); App.$('readerSearchResult').textContent = ''; });
 
-    // Settings
     App.$('settingPaperDefault').addEventListener('change', (e) => {
       App.settings.paperDefault = e.target.checked;
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(App.settings)); } catch (err) {}
@@ -803,9 +706,7 @@
 
   window.handleAndroidBack = () => {
     const modals = ['findReplaceModal', 'saveAsModal', 'exportModal', 'scanChoiceModal', 'slideshowModal', 'signModal', 'splitModal', 'scanStudioModal'];
-    for (let i = 0; i < modals.length; i++) {
-      if (!App.$(modals[i]).classList.contains('hidden')) { App.$(modals[i]).classList.add('hidden'); return; }
-    }
+    for (let i = 0; i < modals.length; i++) { if (!App.$(modals[i]).classList.contains('hidden')) { App.$(modals[i]).classList.add('hidden'); return; } }
     if (App.readerState.open) { App.readerState.open = false; App.$('readerModal').classList.add('hidden'); return; }
     if (App.activeTab === 'create' && App.activeEditor !== 'hub') { App.showCreateHub(); return; }
     if (App.activeTab !== 'home') { App.switchTab('home'); return; }
