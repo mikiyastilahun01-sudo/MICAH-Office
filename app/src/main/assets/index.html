@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="am">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -11,9 +11,9 @@
   <!-- Splash Screen -->
   <div id="splashScreen" class="splash-screen">
     <div class="splash-inner">
-      <img id="splashLogo" src="logo.png" alt="MICAH Office" class="splash-logo" />
+      <img src="logo.png" alt="MICAH Office" class="splash-logo" />
       <h1 class="splash-title">MICAH <span>Office</span></h1>
-      <p class="splash-sub">Read • Edit • Convert — 100% Offline</p>
+      <p class="splash-sub">Read • Create • Edit • Convert — 100% Offline</p>
       <div class="splash-loader"><div class="splash-bar"></div></div>
     </div>
   </div>
@@ -23,12 +23,13 @@
     <div class="brand-wrap">
       <img src="logo.png" alt="Logo" class="topbar-logo" />
       <div>
-        <div id="topTitle" class="topbar-title">MICAH <span>Office</span></div>
+        <div class="topbar-title">MICAH <span>Office</span></div>
         <div class="topbar-sub">All-in-One Document Suite</div>
       </div>
     </div>
     <div class="topbar-actions">
-      <button id="btnQuickOpen" class="icon-btn cyan-ring" title="ፋይል ክፈት">📂</button>
+      <button id="btnLangToggle" class="icon-btn lang-pill" title="Switch Language">EN</button>
+      <button id="btnQuickOpen" class="icon-btn cyan-ring" title="Open File">📂</button>
     </div>
   </header>
 
@@ -38,16 +39,12 @@
     <!-- ================= TAB 1: HOME ================= -->
     <section id="tab-home" class="tab-view active">
       <div class="hero-card">
-        <div class="hero-text">
-          <h2>ሁሉንም ሰነዶች በአንድ ቦታ</h2>
-          <p>PDF, Word, Excel, PowerPoint እና TXT ያለ ኢንተርኔት ያንብቡ፣ ያስተካክሉና ይቀይሩ።</p>
-        </div>
-        <button id="homeOpenBtn" class="btn-lime full-btn">📂 ከስልክ ፋይል ክፈት (Open File)</button>
+        <h2 data-i18n="heroTitle">All Your Documents in One Place</h2>
+        <p data-i18n="heroDesc">Read, create, edit, and convert PDF, Word, Excel, PowerPoint, and TXT 100% offline.</p>
+        <button id="homeOpenBtn" class="btn-lime full-btn" data-i18n="homeOpenBtn">📂 Open File from Device</button>
       </div>
 
-      <div class="section-head">
-        <span>ፈጣን መፍጠሪያ (Quick Create)</span>
-      </div>
+      <div class="section-head"><span data-i18n="secQuick">Quick Create</span></div>
       <div class="quick-grid">
         <button id="homeNewWord" class="quick-card">
           <div class="q-badge badge-word">W</div>
@@ -61,23 +58,24 @@
         </button>
         <button id="homeNewPpt" class="quick-card">
           <div class="q-badge badge-ppt">P</div>
-          <div class="q-label">PowerPoint</div>
-          <div class="q-sub">PPTX Slides</div>
+          <div class="q-label">Slides</div>
+          <div class="q-sub">PPTX / PDF</div>
         </button>
         <button id="homeGoTools" class="quick-card">
           <div class="q-badge badge-pdf">⇄</div>
-          <div class="q-label">Convert</div>
+          <div class="q-label" data-i18n="quickConvert">Convert</div>
           <div class="q-sub">PDF ↔ DOC</div>
         </button>
       </div>
 
       <div class="search-wrap">
         <span class="search-ico">🔍</span>
-        <input id="homeSearch" type="text" placeholder="በቅርቡ የተከፈቱ ወይም የተሰሩ ፋይሎችን ፈልግ..." />
+        <input id="homeSearch" type="text" data-i18n-ph="searchPh" placeholder="Search saved history files..." />
       </div>
 
       <div class="filter-row">
-        <button class="filter-chip active" data-filter="all">ሁሉም</button>
+        <button class="filter-chip active" data-filter="all" data-i18n="filterAll">All</button>
+        <button class="filter-chip" data-filter="fav">★ Fav</button>
         <button class="filter-chip" data-filter="pdf">PDF</button>
         <button class="filter-chip" data-filter="docx">Word</button>
         <button class="filter-chip" data-filter="xlsx">Excel</button>
@@ -86,38 +84,89 @@
       </div>
 
       <div class="section-head">
-        <span>የቅርብ ጊዜ ፋይሎች (Recent &amp; Drafts)</span>
+        <span data-i18n="secHistory">Recent History (Saved Offline)</span>
       </div>
       <div id="recentList" class="file-list"></div>
       <div id="recentEmpty" class="empty-box">
         <div class="empty-ico">📄</div>
-        <p>እስካሁን የተከፈተ ፋይል የለም</p>
-        <span>«ከስልክ ፋይል ክፈት» ወይም ከታች ያለውን <b>+</b> ቁልፍ በመጫን ይጀምሩ።</span>
+        <p data-i18n="emptyTitle">No files in history yet</p>
+        <span data-i18n="emptySub">Opened and created files are automatically saved here for instant reopen.</span>
       </div>
     </section>
 
-    <!-- ================= TAB 2: EDITOR ================= -->
-    <section id="tab-editor" class="tab-view">
-      <div class="subtab-bar">
-        <button class="subtab-btn active" data-editor="word">📝 Word</button>
+    <!-- ================= TAB 2: CREATE (WPS STYLE) ================= -->
+    <section id="tab-create" class="tab-view">
+      <div class="subtab-bar four-col">
+        <button class="subtab-btn active" data-editor="hub" data-i18n="subHub">✨ New</button>
+        <button class="subtab-btn" data-editor="word">📝 Word</button>
         <button class="subtab-btn" data-editor="excel">📊 Excel</button>
-        <button class="subtab-btn" data-editor="ppt">📽️ PowerPoint</button>
+        <button class="subtab-btn" data-editor="ppt">📽️ PPT</button>
       </div>
 
-      <!-- WORD EDITOR -->
-      <div id="editor-word" class="editor-panel active">
+      <!-- WPS-STYLE CREATE HUB -->
+      <div id="editor-hub" class="editor-panel active">
+        <div class="wps-banner">
+          <h3 data-i18n="wpsTitle">Create Studio</h3>
+          <p data-i18n="wpsSub">Start blank or pick a ready-made template like WPS Office.</p>
+          <div class="wps-blank-row">
+            <button class="wps-blank-btn" data-launch="word:blank"><span class="q-badge badge-word">W</span><span>Doc</span></button>
+            <button class="wps-blank-btn" data-launch="excel:blank"><span class="q-badge badge-excel">X</span><span>Sheet</span></button>
+            <button class="wps-blank-btn" data-launch="ppt:blank"><span class="q-badge badge-ppt">P</span><span>Slides</span></button>
+            <button class="wps-blank-btn" data-launch="tool:img"><span class="q-badge badge-pdf">PDF</span><span>Scan</span></button>
+          </div>
+        </div>
+
+        <div class="section-head"><span data-i18n="wpsTplHead">Ready-Made Templates</span></div>
+        <div class="tpl-grid">
+          <button class="tpl-card" data-launch="word:cv">
+            <div class="tpl-tag tag-word">DOCX</div>
+            <div class="tpl-title" data-i18n="tplCv">CV / Resume</div>
+            <div class="tpl-desc" data-i18n="tplCvDesc">Clean professional resume layout</div>
+          </button>
+          <button class="tpl-card" data-launch="word:letter">
+            <div class="tpl-tag tag-word">DOCX</div>
+            <div class="tpl-title" data-i18n="tplLetter">Application Letter</div>
+            <div class="tpl-desc" data-i18n="tplLetterDesc">Formal job or office request letter</div>
+          </button>
+          <button class="tpl-card" data-launch="word:cover">
+            <div class="tpl-tag tag-word">DOCX</div>
+            <div class="tpl-title" data-i18n="tplCover">Assignment Cover</div>
+            <div class="tpl-desc" data-i18n="tplCoverDesc">University report &amp; title page</div>
+          </button>
+          <button class="tpl-card" data-launch="excel:budget">
+            <div class="tpl-tag tag-excel">XLSX</div>
+            <div class="tpl-title" data-i18n="tplBudget">Monthly Budget</div>
+            <div class="tpl-desc" data-i18n="tplBudgetDesc">Auto SUM &amp; balance formulas</div>
+          </button>
+          <button class="tpl-card" data-launch="excel:attendance">
+            <div class="tpl-tag tag-excel">XLSX</div>
+            <div class="tpl-title" data-i18n="tplAttend">Attendance Sheet</div>
+            <div class="tpl-desc" data-i18n="tplAttendDesc">Weekly tracker with totals</div>
+          </button>
+          <button class="tpl-card" data-launch="ppt:business">
+            <div class="tpl-tag tag-ppt">PPTX</div>
+            <div class="tpl-title" data-i18n="tplDeck">Project Deck</div>
+            <div class="tpl-desc" data-i18n="tplDeckDesc">4-slide modern presentation</div>
+          </button>
+        </div>
+      </div>
+      <!-- WORD STUDIO -->
+      <div id="editor-word" class="editor-panel">
         <div class="editor-meta-row">
-          <input id="wordTitle" class="input-field" type="text" value="አዲስ_ሰነድ" placeholder="የፋይል ስም..." />
-          <select id="wordTemplate" class="select-field">
-            <option value="">ቴምፕሌት ምረጥ...</option>
-            <option value="blank">ባዶ ገጽ (Blank)</option>
-            <option value="letter">የማመልከቻ ደብዳቤ</option>
-            <option value="cv">CV / Resume</option>
-            <option value="cover">Assignment Cover Page</option>
-          </select>
+          <input id="wordTitle" class="input-field" type="text" value="New_Document" data-i18n-ph="wordTitlePh" placeholder="Document name..." />
+          <span id="wordStats" class="stats-pill">0 words</span>
         </div>
 
         <div class="toolbar-scroll">
+          <button class="tb-btn" data-cmd="undo" title="Undo">↩</button>
+          <button class="tb-btn" data-cmd="redo" title="Redo">↪</button>
+          <select id="wordFontSize" class="tb-select" title="Size">
+            <option value="3">14pt</option>
+            <option value="2">12pt</option>
+            <option value="4">16pt</option>
+            <option value="5">20pt</option>
+            <option value="6">26pt</option>
+          </select>
           <button class="tb-btn" data-cmd="bold"><b>B</b></button>
           <button class="tb-btn" data-cmd="italic"><i>I</i></button>
           <button class="tb-btn" data-cmd="underline"><u>U</u></button>
@@ -129,76 +178,81 @@
           <button class="tb-btn" data-cmd="justifyCenter">≡</button>
           <button class="tb-btn" data-cmd="justifyRight">⟹</button>
           <button id="btnWordTable" class="tb-btn">⊞ Table</button>
-          <button id="btnWordSign" class="tb-btn">✍️ ፊርማ</button>
-          <label class="tb-btn color-btn" title="የጽሁፍ ቀለም">A<input id="wordColorPicker" type="color" value="#111111" /></label>
+          <button id="btnWordInsertImg" class="tb-btn">🖼️ Img</button>
+          <button id="btnWordSign" class="tb-btn" data-i18n="btnSign">✍️ Sign</button>
+          <label class="tb-btn color-btn" title="Text Color">A<input id="wordColorPicker" type="color" value="#111111" /></label>
+          <label class="tb-btn color-btn" title="Highlight">🖍<input id="wordBgPicker" type="color" value="#FFF59D" /></label>
           <button class="tb-btn" data-cmd="removeFormat">✕</button>
           <button id="btnWordPaperMode" class="tb-btn cyan-text">☀️ Paper</button>
         </div>
 
         <div id="wordCanvas" class="word-canvas paper-mode" contenteditable="true" spellcheck="false">
-          <h2>MICAH Office ሰነድ</h2>
-          <p>እዚህ ላይ በአማርኛ ወይም በእንግሊዝኛ መጻፍ ይችላሉ። ከጨረሱ በኋላ ወደ <b>Word (.docx)</b> ወይም <b>PDF</b> በቀጥታ ማውረድ ይችላሉ።</p>
+          <h2>MICAH Office Document</h2>
+          <p>Start typing in English or Amharic here. Use Save, Save As, Export (DOCX / PDF / TXT), or Share below.</p>
         </div>
 
-        <div class="action-bar">
-          <button id="btnWordSaveDocx" class="btn-blue">💾 Save DOCX</button>
-          <button id="btnWordSavePdf" class="btn-lime">📄 Save PDF</button>
-          <button id="btnWordShare" class="btn-outline">↗ Share</button>
+        <div class="action-bar four-actions">
+          <button id="btnWordSave" class="btn-lime" data-i18n="actSave">💾 Save</button>
+          <button id="btnWordSaveAs" class="btn-blue" data-i18n="actSaveAs">📝 Save As</button>
+          <button id="btnWordExport" class="btn-outline" data-i18n="actExport">📤 Export</button>
+          <button id="btnWordShare" class="btn-outline" data-i18n="actShare">↗ Share</button>
         </div>
       </div>
-      <!-- EXCEL EDITOR -->
+
+      <!-- EXCEL STUDIO -->
       <div id="editor-excel" class="editor-panel">
         <div class="editor-meta-row">
-          <input id="excelTitle" class="input-field" type="text" value="MICAH_Sheet" placeholder="የExcel ስም..." />
-          <select id="excelTemplate" class="select-field">
-            <option value="">ቴምፕሌት ምረጥ...</option>
-            <option value="blank">ባዶ ሠንጠረዥ</option>
-            <option value="budget">የወር ወጪና ገቢ (Budget)</option>
-            <option value="attendance">አቴንዳንስ (Attendance)</option>
-          </select>
+          <input id="excelTitle" class="input-field" type="text" value="MICAH_Sheet" data-i18n-ph="excelTitlePh" placeholder="Spreadsheet name..." />
+          <div class="excel-quick-fx">
+            <button id="btnFxSum" class="tb-btn lime-text">Σ SUM</button>
+            <button id="btnFxAvg" class="tb-btn cyan-text">AVG</button>
+          </div>
         </div>
 
         <div class="formula-bar">
           <span id="excelActiveCell" class="cell-badge">A1</span>
-          <input id="excelFormulaInput" type="text" placeholder="ዋጋ ወይም ፎርሙላ (ምሳሌ: =SUM(B2:B5))" />
+          <input id="excelFormulaInput" type="text" data-i18n-ph="excelFormulaPh" placeholder="Value or formula (e.g. =SUM(B2:B5))" />
           <button id="btnExcelRecalc" class="tb-btn">✓</button>
         </div>
 
         <div class="toolbar-scroll">
-          <button id="btnExcelAddRow" class="tb-btn">+ ረድፍ (Row)</button>
-          <button id="btnExcelAddCol" class="tb-btn">+ ዓምድ (Col)</button>
-          <button id="btnExcelDelRow" class="tb-btn danger-text">- ረድፍ</button>
+          <div id="excelSheetTabs" class="inline-sheet-tabs"></div>
+          <button id="btnExcelAddSheet" class="tb-btn lime-text">+ Sheet</button>
+          <button id="btnExcelAddRow" class="tb-btn" data-i18n="btnAddRow">+ Row</button>
+          <button id="btnExcelAddCol" class="tb-btn" data-i18n="btnAddCol">+ Col</button>
+          <button id="btnExcelDelRow" class="tb-btn danger-text" data-i18n="btnDelRow">- Row</button>
         </div>
 
         <div id="excelGridWrap" class="excel-grid-wrap">
           <table id="excelTable" class="excel-table"></table>
         </div>
 
-        <div class="action-bar">
-          <button id="btnExcelSaveXlsx" class="btn-lime">💾 Save XLSX</button>
-          <button id="btnExcelSaveCsv" class="btn-blue">CSV</button>
-          <button id="btnExcelSavePdf" class="btn-outline">PDF</button>
-          <button id="btnExcelShare" class="btn-outline">↗</button>
+        <div class="action-bar four-actions">
+          <button id="btnExcelSave" class="btn-lime" data-i18n="actSave">💾 Save</button>
+          <button id="btnExcelSaveAs" class="btn-blue" data-i18n="actSaveAs">📝 Save As</button>
+          <button id="btnExcelExport" class="btn-outline" data-i18n="actExport">📤 Export</button>
+          <button id="btnExcelShare" class="btn-outline" data-i18n="actShare">↗ Share</button>
         </div>
       </div>
 
-      <!-- POWERPOINT EDITOR -->
+      <!-- POWERPOINT STUDIO -->
       <div id="editor-ppt" class="editor-panel">
-        <div class="editor-meta-row">
-          <input id="pptTitle" class="input-field" type="text" value="MICAH_Presentation" placeholder="የPresentation ስም..." />
+        <div class="editor-meta-row three-col">
+          <input id="pptTitle" class="input-field" type="text" value="MICAH_Slides" data-i18n-ph="pptTitlePh" placeholder="Presentation name..." />
           <select id="pptTheme" class="select-field">
             <option value="navy">Midnight Navy</option>
             <option value="white">Clean White</option>
             <option value="blue">Electric Blue</option>
             <option value="dark">Pro Carbon</option>
           </select>
+          <button id="btnPptPlay" class="tb-btn lime-text" title="Slideshow">▶ Play</button>
         </div>
 
         <div id="pptPreviewCard" class="ppt-preview theme-navy">
           <div class="ppt-preview-body-wrap">
             <div class="ppt-preview-text">
-              <div id="pptPreviewTitle" class="ppt-p-title">የስላይድ ርዕስ</div>
-              <div id="pptPreviewBody" class="ppt-p-body">• ነጥብ 1&#10;• ነጥብ 2</div>
+              <div id="pptPreviewTitle" class="ppt-p-title">Slide Title</div>
+              <div id="pptPreviewBody" class="ppt-p-body">• Point 1&#10;• Point 2</div>
             </div>
             <img id="pptPreviewImg" class="ppt-p-img hidden" alt="Slide Visual" />
           </div>
@@ -213,68 +267,76 @@
         </div>
 
         <div class="ppt-form">
-          <input id="pptSlideTitle" class="input-field" type="text" placeholder="የስላይዱ ርዕስ..." />
-          <textarea id="pptSlideBody" class="textarea-field" rows="4" placeholder="የስላይዱ ዝርዝር ነጥቦች (በየመስመሩ ይጻፉ)..."></textarea>
+          <input id="pptSlideTitle" class="input-field" type="text" data-i18n-ph="pptSlideTitlePh" placeholder="Slide title..." />
+          <textarea id="pptSlideBody" class="textarea-field" rows="3" data-i18n-ph="pptSlideBodyPh" placeholder="Slide bullet points (one per line)..."></textarea>
           <div class="ppt-img-row">
-            <button id="btnPptAttachImg" class="btn-outline small-btn">🖼️ ፎቶ ጨምር</button>
-            <button id="btnPptClearImg" class="btn-outline small-btn hidden">✕ ፎቶ አጥፋ</button>
+            <button id="btnPptAttachImg" class="btn-outline small-btn" data-i18n="btnAddImg">🖼️ Add Image</button>
+            <button id="btnPptClearImg" class="btn-outline small-btn hidden" data-i18n="btnRemoveImg">✕ Remove Image</button>
           </div>
         </div>
 
-        <div class="action-bar">
-          <button id="btnPptSavePptx" class="btn-lime">💾 Save PPTX</button>
-          <button id="btnPptSavePdf" class="btn-blue">📄 PDF</button>
-          <button id="btnPptShare" class="btn-outline">↗ Share</button>
+        <div class="action-bar four-actions">
+          <button id="btnPptSave" class="btn-lime" data-i18n="actSave">💾 Save</button>
+          <button id="btnPptSaveAs" class="btn-blue" data-i18n="actSaveAs">📝 Save As</button>
+          <button id="btnPptExport" class="btn-outline" data-i18n="actExport">📤 Export</button>
+          <button id="btnPptShare" class="btn-outline" data-i18n="actShare">↗ Share</button>
         </div>
       </div>
     </section>
-
     <!-- ================= TAB 3: TOOLS ================= -->
     <section id="tab-tools" class="tab-view">
       <div class="section-head">
-        <span>ፋይል መቀየሪያ እና PDF መሳሪያዎች (100% Offline)</span>
+        <span data-i18n="secTools">File Converters &amp; PDF Toolkit (100% Offline)</span>
       </div>
 
       <div class="tools-grid">
         <button id="toolPdfToDocx" class="tool-card">
           <div class="tool-ico cyan-glow">📄➔📝</div>
-          <div class="tool-name">PDF ወደ Word</div>
-          <div class="tool-desc">PDF ጽሁፍን ወደ .docx ይቀይራል</div>
+          <div class="tool-name" data-i18n="tPdfWord">PDF to Word</div>
+          <div class="tool-desc" data-i18n="tPdfWordD">Convert PDF into editable .docx</div>
         </button>
 
         <button id="toolDocxToPdf" class="tool-card">
           <div class="tool-ico blue-glow">📝➔📄</div>
-          <div class="tool-name">Word ወደ PDF</div>
-          <div class="tool-desc">ከአማርኛ ፎንት ድጋፍ ጋር</div>
+          <div class="tool-name" data-i18n="tWordPdf">Word to PDF</div>
+          <div class="tool-desc" data-i18n="tWordPdfD">Direct .docx to .pdf converter</div>
+        </button>
+
+        <button id="toolPptToPdf" class="tool-card">
+          <div class="tool-ico lime-glow">📽️➔📄</div>
+          <div class="tool-name" data-i18n="tPptPdf">PPT to PDF</div>
+          <div class="tool-desc" data-i18n="tPptPdfD">Convert PowerPoint slides to .pdf</div>
         </button>
 
         <button id="toolImgToPdf" class="tool-card">
-          <div class="tool-ico lime-glow">🖼️➔📄</div>
-          <div class="tool-name">ፎቶ ወደ PDF</div>
-          <div class="tool-desc">ብዙ ፎቶዎችን አንድ PDF ያደርጋል</div>
+          <div class="tool-ico cyan-glow">🖼️➔📄</div>
+          <div class="tool-name" data-i18n="tImgPdf">Image to PDF</div>
+          <div class="tool-desc" data-i18n="tImgPdfD">Combine photos into one A4 PDF</div>
         </button>
 
         <button id="toolMergePdf" class="tool-card">
-          <div class="tool-ico cyan-glow">🔗</div>
-          <div class="tool-name">PDF አገናኝ (Merge)</div>
-          <div class="tool-desc">2+ PDFዎችን ወደ አንድ ያቀላቅላል</div>
+          <div class="tool-ico blue-glow">🔗</div>
+          <div class="tool-name" data-i18n="tMerge">Merge PDF</div>
+          <div class="tool-desc" data-i18n="tMergeD">Join 2 or more PDF files</div>
         </button>
 
         <button id="toolSplitPdf" class="tool-card">
-          <div class="tool-ico blue-glow">✂️</div>
-          <div class="tool-name">PDF ቁረጥ (Split)</div>
-          <div class="tool-desc">የፈለጉትን ገጾች ብቻ ያወጣል</div>
+          <div class="tool-ico lime-glow">✂️</div>
+          <div class="tool-name" data-i18n="tSplit">Split PDF</div>
+          <div class="tool-desc" data-i18n="tSplitD">Extract selected pages only</div>
         </button>
 
-        <button id="toolSignature" class="tool-card">
-          <div class="tool-ico lime-glow">✍️</div>
-          <div class="tool-name">ፊርማ (E-Sign)</div>
-          <div class="tool-desc">በጣት ፈርሞ PNG ወይም Word ላይ ማስገባት</div>
+        <button id="toolSignature" class="tool-card full-span">
+          <div class="tool-ico cyan-glow">✍️</div>
+          <div>
+            <div class="tool-name" data-i18n="tSign">E-Signature</div>
+            <div class="tool-desc" data-i18n="tSignD">Draw signature, save PNG or insert into Word</div>
+          </div>
         </button>
       </div>
 
       <div id="toolStatusBox" class="status-card hidden">
-        <div id="toolStatusTitle" class="status-title">ተሳክቷል!</div>
+        <div id="toolStatusTitle" class="status-title">Done!</div>
         <div id="toolStatusMsg" class="status-msg"></div>
         <div id="toolResultActions" class="status-actions"></div>
       </div>
@@ -285,8 +347,8 @@
       <div class="about-card">
         <img src="logo.png" alt="MICAH Office" class="about-logo" />
         <h2>MICAH <span>Office</span></h2>
-        <p class="version-pill">Version 1.0.0 • 100% Offline</p>
-        <p class="about-desc">ሁሉንም የሰነድ አይነቶች የሚያነብ፣ Word / Excel / PowerPoint የሚያዘጋጅና PDF ↔ DOC የሚቀይር ፈጣን አፕ።</p>
+        <p class="version-pill">Version 2.0.0 • 100% Offline</p>
+        <p class="about-desc" data-i18n="aboutDesc">All-in-one offline document suite to read, create, edit Word/Excel/PowerPoint, and convert PDF ↔ DOC / PPT.</p>
         <div class="dev-row">
           <span>Developer: <b>Micah Tilahun</b></span>
           <button id="btnTelegramLink" class="link-pill">@micah_t</button>
@@ -296,8 +358,19 @@
       <div class="settings-card">
         <div class="setting-item">
           <div>
-            <div class="s-title">የወረቀት ገጽታ (Paper Mode)</div>
-            <div class="s-sub">ሰነድ ሲከፈትና ሲጻፍ ነጭ ወረቀት መጠቀም</div>
+            <div class="s-title" data-i18n="setLang">App Language</div>
+            <div class="s-sub" data-i18n="setLangSub">Primary: English • Secondary: Amharic</div>
+          </div>
+          <select id="settingLangSelect" class="select-field" style="width:auto;padding:7px 10px;">
+            <option value="en">English (Default)</option>
+            <option value="am">አማርኛ (Amharic)</option>
+          </select>
+        </div>
+
+        <div class="setting-item">
+          <div>
+            <div class="s-title" data-i18n="setPaper">Paper Mode Default</div>
+            <div class="s-sub" data-i18n="setPaperSub">White paper background for reading &amp; writing</div>
           </div>
           <label class="switch">
             <input id="settingPaperDefault" type="checkbox" checked />
@@ -307,7 +380,7 @@
 
         <div class="setting-item">
           <div>
-            <div class="s-title">የፋይል ማስቀመጫ ቦታ</div>
+            <div class="s-title" data-i18n="setSaveLoc">Save Location</div>
             <div class="s-sub">Downloads / MICAH Office</div>
           </div>
           <span class="badge-tag">Auto</span>
@@ -315,13 +388,13 @@
 
         <div class="setting-item">
           <div>
-            <div class="s-title">የመሳሪያ መረጃ</div>
+            <div class="s-title" data-i18n="setDevice">Device Info</div>
             <div id="deviceInfoText" class="s-sub">Android Device</div>
           </div>
         </div>
 
         <div class="settings-btn-row">
-          <button id="btnClearRecent" class="btn-outline full-btn">🧹 የቅርብ ጊዜ ዝርዝር አጽዳ</button>
+          <button id="btnClearRecent" class="btn-outline full-btn" data-i18n="btnClearHist">🧹 Clear Saved History</button>
         </div>
       </div>
     </section>
@@ -329,20 +402,20 @@
   </main>
 
   <!-- Floating Action Button -->
-  <button id="fabCreate" class="fab-btn" title="አዲስ ፍጠር">+</button>
+  <button id="fabCreate" class="fab-btn" title="Create">+</button>
 
   <!-- Quick Create Bottom Sheet -->
   <div id="createSheet" class="modal-backdrop hidden">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
-      <h3>አዲስ ሰነድ ፍጠር</h3>
+      <h3 data-i18n="sheetTitle">Create New Document</h3>
       <div class="sheet-grid">
-        <button class="sheet-item" data-create="word"><span class="q-badge badge-word">W</span> Word ሰነድ</button>
-        <button class="sheet-item" data-create="excel"><span class="q-badge badge-excel">X</span> Excel ሠንጠረዥ</button>
-        <button class="sheet-item" data-create="ppt"><span class="q-badge badge-ppt">P</span> PowerPoint ስላይድ</button>
-        <button class="sheet-item" data-create="open"><span class="q-badge badge-pdf">📂</span> ፋይል ክፈት</button>
+        <button class="sheet-item" data-create="word"><span class="q-badge badge-word">W</span> Word Doc</button>
+        <button class="sheet-item" data-create="excel"><span class="q-badge badge-excel">X</span> Excel Sheet</button>
+        <button class="sheet-item" data-create="ppt"><span class="q-badge badge-ppt">P</span> PPT Slides</button>
+        <button class="sheet-item" data-create="open"><span class="q-badge badge-pdf">📂</span> Open File</button>
       </div>
-      <button id="btnCloseSheet" class="btn-outline full-btn">ዝጋ</button>
+      <button id="btnCloseSheet" class="btn-outline full-btn" data-i18n="close">Close</button>
     </div>
   </div>
 
@@ -355,51 +428,95 @@
         <span id="readerFileBadge" class="reader-badge">PDF</span>
       </div>
       <button id="btnReaderMode" class="icon-btn" title="Dark/Light">🌗</button>
+      <button id="btnReaderExportMenu" class="icon-btn cyan-ring" title="Save / Export / Share">⋮</button>
     </div>
 
     <div id="readerToolbar" class="reader-toolbar">
       <button id="btnPdfZoomOut" class="tb-btn hidden">−</button>
-      <span id="readerPageInfo" class="page-info hidden">1 / 1</span>
+      <span id="readerPageInfo" class="page-info hidden">1 pg</span>
       <button id="btnPdfZoomIn" class="tb-btn hidden">+</button>
-      <button id="btnReaderSearchToggle" class="tb-btn hidden">🔍 ፈልግ</button>
-      <button id="btnReaderEdit" class="tb-btn cyan-text hidden">✏️ Edit</button>
+      <button id="btnReaderSearchToggle" class="tb-btn">🔍 Search</button>
+      <button id="btnReaderEdit" class="tb-btn cyan-text">✏️ Edit</button>
       <button id="btnReaderConvert" class="tb-btn lime-text hidden">⇄ Convert</button>
+      <button id="btnReaderSaveAs" class="tb-btn">💾 Save As</button>
+      <button id="btnReaderShare" class="tb-btn">↗ Share</button>
     </div>
 
     <div id="readerSearchBar" class="reader-search-bar hidden">
-      <input id="readerSearchInput" type="text" placeholder="በሰነዱ ውስጥ ቃል ፈልግ..." />
-      <button id="btnReaderSearchGo" class="btn-blue small-btn">ፈልግ</button>
+      <input id="readerSearchInput" type="text" data-i18n-ph="readerSearchPh" placeholder="Search text inside document..." />
+      <button id="btnReaderSearchGo" class="btn-blue small-btn" data-i18n="searchBtn">Find</button>
+      <button id="btnSearchPrev" class="tb-btn" title="Previous">◀</button>
+      <button id="btnSearchNext" class="tb-btn" title="Next">▶</button>
       <span id="readerSearchResult" class="search-res-txt"></span>
     </div>
 
     <div id="readerContent" class="reader-content"></div>
   </div>
 
+  <!-- Save As Modal -->
+  <div id="saveAsModal" class="modal-backdrop hidden">
+    <div class="dialog-card">
+      <h3 data-i18n="saveAsTitle">📝 Save As</h3>
+      <p class="dialog-sub" data-i18n="saveAsSub">Enter file name and choose format</p>
+      <input id="saveAsNameInput" class="input-field" type="text" placeholder="File name..." />
+      <select id="saveAsFormatSelect" class="select-field" style="margin-top:9px;"></select>
+      <div class="dialog-actions">
+        <button id="btnSaveAsCancel" class="btn-outline" data-i18n="cancel">Cancel</button>
+        <button id="btnSaveAsConfirm" class="btn-lime" data-i18n="actSave">💾 Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export & File Actions Modal -->
+  <div id="exportModal" class="modal-backdrop hidden">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <h3 id="exportModalTitle">📤 Export &amp; File Actions</h3>
+      <div id="exportOptionsGrid" class="sheet-grid"></div>
+      <button id="btnExportClose" class="btn-outline full-btn" data-i18n="close">Close</button>
+    </div>
+  </div>
+
+  <!-- Fullscreen Slideshow Modal -->
+  <div id="slideshowModal" class="fullscreen-modal hidden">
+    <div class="slideshow-stage" id="slideshowStage">
+      <h1 id="ssTitle"></h1>
+      <div id="ssBody" class="ss-body"></div>
+      <img id="ssImg" class="ss-img hidden" alt="" />
+      <div id="ssCounter" class="ss-counter">1 / 1</div>
+    </div>
+    <div class="slideshow-controls">
+      <button id="btnSsPrev" class="btn-outline">◀ Prev</button>
+      <button id="btnSsExit" class="btn-blue">✕ Exit</button>
+      <button id="btnSsNext" class="btn-lime">Next ▶</button>
+    </div>
+  </div>
+
   <!-- E-Signature Modal -->
   <div id="signModal" class="modal-backdrop hidden">
     <div class="dialog-card">
-      <h3>✍️ ፊርማዎን ይፈርሙ</h3>
-      <p class="dialog-sub">ከታች ባለው ነጭ ቦታ ላይ በጣትዎ ይፈርሙ</p>
+      <h3 data-i18n="signTitle">✍️ Draw Your Signature</h3>
+      <p class="dialog-sub" data-i18n="signSub">Sign with your finger inside the white box below</p>
       <canvas id="signCanvas" width="320" height="170" class="sign-canvas"></canvas>
       <div class="dialog-actions">
-        <button id="btnSignClear" class="btn-outline small-btn">አጥፋ</button>
-        <button id="btnSignSavePng" class="btn-blue small-btn">💾 PNG አውርድ</button>
-        <button id="btnSignInsertWord" class="btn-lime small-btn">📝 Word ላይ አስገባ</button>
+        <button id="btnSignClear" class="btn-outline small-btn" data-i18n="btnClear">Clear</button>
+        <button id="btnSignSavePng" class="btn-blue small-btn">💾 PNG</button>
+        <button id="btnSignInsertWord" class="btn-lime small-btn">📝 Insert</button>
       </div>
-      <button id="btnSignClose" class="btn-outline full-btn" style="margin-top:8px;">ዝጋ</button>
+      <button id="btnSignClose" class="btn-outline full-btn" style="margin-top:8px;" data-i18n="close">Close</button>
     </div>
   </div>
 
   <!-- Split PDF Modal -->
   <div id="splitModal" class="modal-backdrop hidden">
     <div class="dialog-card">
-      <h3>✂️ PDF ገጾች መቁረጫ</h3>
+      <h3 data-i18n="splitTitle">✂️ Split PDF Pages</h3>
       <p id="splitFileName" class="dialog-sub"></p>
       <p id="splitTotalPages" class="dialog-sub cyan-text"></p>
-      <input id="splitRangeInput" class="input-field" type="text" placeholder="ምሳሌ: 1-3, 5" />
+      <input id="splitRangeInput" class="input-field" type="text" placeholder="Example: 1-3, 5" />
       <div class="dialog-actions">
-        <button id="btnSplitCancel" class="btn-outline">ሰርዝ</button>
-        <button id="btnSplitConfirm" class="btn-lime">✂️ ቁረጥና Save አድርግ</button>
+        <button id="btnSplitCancel" class="btn-outline" data-i18n="cancel">Cancel</button>
+        <button id="btnSplitConfirm" class="btn-lime" data-i18n="btnSplitGo">✂️ Split &amp; Save</button>
       </div>
     </div>
   </div>
@@ -408,37 +525,39 @@
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="home">
       <span class="nav-ico">🏠</span>
-      <span class="nav-lbl">Home</span>
+      <span class="nav-lbl" data-i18n="navHome">Home</span>
     </button>
-    <button class="nav-item" data-tab="editor">
-      <span class="nav-ico">✏️</span>
-      <span class="nav-lbl">Editor</span>
+    <button class="nav-item" data-tab="create">
+      <span class="nav-ico">✨</span>
+      <span class="nav-lbl" data-i18n="navCreate">Create</span>
     </button>
     <button class="nav-item" data-tab="tools">
       <span class="nav-ico">⚡</span>
-      <span class="nav-lbl">Tools</span>
+      <span class="nav-lbl" data-i18n="navTools">Tools</span>
     </button>
     <button class="nav-item" data-tab="settings">
       <span class="nav-ico">⚙️</span>
-      <span class="nav-lbl">Settings</span>
+      <span class="nav-lbl" data-i18n="navSettings">Settings</span>
     </button>
   </nav>
 
   <!-- Loading Overlay & Toast -->
   <div id="loadingOverlay" class="loading-overlay hidden">
     <div class="spinner"></div>
-    <div id="loadingText">በማዘጋጀት ላይ...</div>
+    <div id="loadingText">Processing...</div>
   </div>
   <div id="toastBox" class="toast-box hidden"></div>
 
   <!-- Hidden File Inputs -->
-  <input id="inputOpenAny" type="file" class="hidden" accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.pptx,.txt,.md,.json,.html,image/*" />
-  <input id="inputPdfToDocx" type="file" class="hidden" accept=".pdf,application/pdf" />
-  <input id="inputDocxToPdf" type="file" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+  <input id="inputOpenAny" type="file" class="hidden" accept="*/*" />
+  <input id="inputPdfToDocx" type="file" class="hidden" accept="*/*" />
+  <input id="inputDocxToPdf" type="file" class="hidden" accept="*/*" />
+  <input id="inputPptToPdf" type="file" class="hidden" accept="*/*" />
   <input id="inputImgToPdf" type="file" class="hidden" multiple accept="image/*" />
-  <input id="inputMergePdf" type="file" class="hidden" multiple accept=".pdf,application/pdf" />
-  <input id="inputSplitPdf" type="file" class="hidden" accept=".pdf,application/pdf" />
+  <input id="inputMergePdf" type="file" class="hidden" multiple accept="*/*" />
+  <input id="inputSplitPdf" type="file" class="hidden" accept="*/*" />
   <input id="inputPptImage" type="file" class="hidden" accept="image/*" />
+  <input id="inputWordImage" type="file" class="hidden" accept="image/*" />
 
   <!-- Bundled Offline Engines -->
   <script src="libs/jszip.min.js"></script>
