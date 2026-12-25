@@ -1015,4 +1015,29 @@
       };
     }
   });
+    /* Reliable Cold-Start & Warm-Start Handshake for Telegram / File Manager */
+  window.checkPendingNativeOpen = () => {
+    if (!window.AndroidBridge || !AndroidBridge.consumePendingNativeOpen) return;
+    const raw = AndroidBridge.consumePendingNativeOpen();
+    if (!raw) return;
+    try {
+      const data = JSON.parse(raw);
+      if (data.kind === 'pdf') window.onNativePdfOpened(data);
+      else window.onNativeFileOpened(data);
+    } catch (e) {
+      App.toast('Open error: ' + e.message);
+    }
+  };
+
+  function notifyJsReady() {
+    if (window.AndroidBridge && AndroidBridge.markJsReady) AndroidBridge.markJsReady();
+    window.checkPendingNativeOpen();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(notifyJsReady, 120));
+  } else {
+    setTimeout(notifyJsReady, 120);
+  }
 })();
+
