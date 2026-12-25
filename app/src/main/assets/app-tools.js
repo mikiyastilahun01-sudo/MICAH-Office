@@ -1,4 +1,4 @@
-/* MICAH Office - Word, Excel, PowerPoint Editors & Offline Converters */
+/* MICAH Office v2.0 - WPS Create Studios, Direct Offline Converters & Reader Actions */
 (function () {
   'use strict';
 
@@ -11,17 +11,19 @@
     pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     pdf: 'application/pdf',
     csv: 'text/csv',
+    txt: 'text/plain',
     png: 'image/png'
   };
+
+  function cleanBaseName(name, fallback) {
+    return String(name || fallback || 'MICAH_Document').trim().replace(/\.[^.]+$/, '') || 'MICAH_Document';
+  }
 
   /* -------- Offline DOCX Generator (JSZip OOXML) -------- */
   function xmlEsc(s) {
     return String(s || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
   }
 
   async function buildDocxBytes(paragraphs) {
@@ -29,7 +31,8 @@
     const NS = 'http://schemas.openxmlformats.org';
     const zip = new JSZip();
 
-    const pXml = (paragraphs.length ? paragraphs : [{ text: '' }]).map((item) => {
+    const list = paragraphs && paragraphs.length ? paragraphs : [{ text: '' }];
+    const pXml = list.map((item) => {
       const obj = typeof item === 'string' ? { text: item } : item;
       const sz = obj.heading === 1 ? 36 : obj.heading === 2 ? 28 : 22;
       const bold = obj.bold || obj.heading ? '<w:b/>' : '';
@@ -44,25 +47,21 @@
       `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
       `</Types>`
     );
-
     zip.folder('_rels').file('.rels',
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="${NS}/package/2006/relationships">` +
       `<Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>` +
       `</Relationships>`
     );
-
     zip.folder('word').folder('_rels').file('document.xml.rels',
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="${NS}/package/2006/relationships"></Relationships>`
     );
-
     zip.folder('word').file('document.xml',
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<w:document xmlns:w="${NS}/wordprocessingml/2006/main"><w:body>${pXml}` +
       `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>`
     );
-
     return await zip.generateAsync({ type: 'uint8array' });
   }
 
@@ -86,20 +85,153 @@
     return out;
   }
 
-  /* -------- WORD EDITOR -------- */
+  /* -------- Direct Offline PDF Generators -------- */
+  function wrapCanvasText(ctx, text, maxW) {
+    const words = String(text || '').split(/\s+/);
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < words.length; i++) {
+      const test = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxW && cur) {
+        lines.push(cur);
+        cur = words[i];
+      } else cur = test;
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+
+  async function buildPdfFromParagraphs(title, paragraphs) {
+    if (!window.PDFLib) throw new Error('PDF-Lib engine not loaded');
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    const W = 1240, H = 1754, M = 96, maxW = W - M * 2;
+    let cv, ctx;
+    const pages = [];
+
+    const startPage = () => {
+      cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      ctx = cv.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#111827';
+      return M + 20;
+    };
+
+    let y = startPage();
+    const items = paragraphs && paragraphs.length ? paragraphs : [{ text: title || 'Empty Document' }];
+
+    for (let i = 0; i < items.length; i++) {
+      const obj = typeof items[i] === 'string' ? { text: items[i] } : items[i];
+      const fSize = obj.heading === 1 ? 42 : obj.heading === 2 ? 33 : 26;
+      const lineH = Math.round(fSize * 1.48);
+      const weight = obj.bold || obj.heading ? '700' : '400';
+      ctx.font = `${weight} ${fSize}px NotoEthiopic, sans-serif`;
+      ctx.fillStyle = obj.heading ? '#06142B' : '#111827';
+
+      for (const rl of String(obj.text || '').split('\n')) {
+        for (const line of wrapCanvasText(ctx, rl, maxW)) {
+          if (y + lineH > H - M) {
+            pages.push(cv);
+            y = startPage();
+            ctx.font = `${weight} ${fSize}px NotoEthiopic, sans-serif`;
+            ctx.fillStyle = obj.heading ? '#06142B' : '#111827';
+          }
+          ctx.fillText(line, M, y);
+          y += lineH;
+        }
+      }
+      y += Math.round(fSize * 0.45);
+    }
+    pages.push(cv);
+
+    for (const c of pages) {
+      const jpg = await pdfDoc.embedJpg(App.base64ToUint8(c.toDataURL('image/jpeg', 0.9).split(',')[1]));
+      const p = pdfDoc.addPage([595.28, 841.89]);
+      p.drawImage(jpg, { x: 0, y: 0, width: 595.28, height: 841.89 });
+    }
+    return await pdfDoc.save();
+  }
+  function loadImgAsync(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  async function buildPdfFromSlides(slides, themeKey) {
+    if (!window.PDFLib) throw new Error('PDF-Lib engine not loaded');
+    const themes = {
+      navy: { bg: '#06142B', title: '#96FF00', body: '#F5FAFF', accent: '#00C8F0' },
+      white: { bg: '#FFFFFF', title: '#06142B', body: '#1E293B', accent: '#168BFF' },
+      blue: { bg: '#0B5ED7', title: '#FFFFFF', body: '#E2F1FF', accent: '#96FF00' },
+      dark: { bg: '#111827', title: '#00C8F0', body: '#F3F4F6', accent: '#168BFF' }
+    };
+    const tc = themes[themeKey] || themes.navy;
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    const W = 1600, H = 900;
+
+    for (let i = 0; i < slides.length; i++) {
+      const s = slides[i];
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = tc.bg; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = tc.accent; ctx.fillRect(0, 0, 22, H);
+
+      ctx.font = '800 54px NotoEthiopic, sans-serif';
+      ctx.fillStyle = tc.title;
+      let y = 130;
+      wrapCanvasText(ctx, s.title || `Slide ${i + 1}`, W - 180).slice(0, 2).forEach((l) => { ctx.fillText(l, 90, y); y += 68; });
+
+      y += 24;
+      const bodyMaxW = s.image ? 820 : W - 180;
+      ctx.font = '400 34px NotoEthiopic, sans-serif';
+      ctx.fillStyle = tc.body;
+      for (const bp of String(s.body || '').split('\n')) {
+        for (const l of wrapCanvasText(ctx, bp, bodyMaxW)) {
+          if (y > H - 90) break;
+          ctx.fillText(l, 90, y);
+          y += 50;
+        }
+      }
+
+      if (s.image) {
+        const img = await loadImgAsync(s.image);
+        if (img) {
+          const sc = Math.min(560 / img.width, 520 / img.height);
+          const dw = img.width * sc, dh = img.height * sc;
+          ctx.drawImage(img, W - 70 - dw, 210, dw, dh);
+        }
+      }
+
+      ctx.font = '600 22px NotoEthiopic, sans-serif';
+      ctx.fillStyle = tc.accent;
+      ctx.fillText(`MICAH Office  •  Slide ${i + 1} / ${slides.length}`, W - 360, H - 36);
+
+      const jpg = await pdfDoc.embedJpg(App.base64ToUint8(cv.toDataURL('image/jpeg', 0.9).split(',')[1]));
+      const page = pdfDoc.addPage([841.89, 473.56]);
+      page.drawImage(jpg, { x: 0, y: 0, width: 841.89, height: 473.56 });
+    }
+    return await pdfDoc.save();
+  }
+
+  /* -------- WORD STUDIO & WPS TEMPLATES -------- */
   const WORD_TEMPLATES = {
     blank: '<p></p>',
     letter:
-      '<p style="text-align:right;">ቀን: _______________</p>' +
-      '<h2>ለ ____________________</h2>' +
-      '<h3>ጉዳዩ፡- የሥራ / የአገልግሎት ማመልከቻ</h3>' +
-      '<p>ከላይ በርዕሱ እንደተገለጸው ____________________________ ሆኜ እንድቀጠር/አገልግሎት እንዳገኝ በአክብሮት እጠይቃለሁ።</p>' +
-      '<p>ከሰላምታ ጋር፣<br/><b>ስም:</b> ____________________<br/><b>ስልክ:</b> ____________________</p>',
+      '<p style="text-align:right;">Date: _______________</p>' +
+      '<h2>To: ____________________</h2>' +
+      '<h3>Subject: Application Letter</h3>' +
+      '<p>Dear Hiring Manager,<br/>I am writing to express my strong interest in applying for the position at your organization.</p>' +
+      '<p>Sincerely,<br/><b>Full Name:</b> ____________________<br/><b>Phone:</b> ____________________</p>',
     cv:
-      '<h1>ሙሉ ስም (FULL NAME)</h1>' +
-      '<p>አዲስ አበባ፣ ኢትዮጵያ • ስልክ: +251 9XX XXX XXX • ኢሜይል: name@email.com</p>' +
-      '<h2>ትምህርት (Education)</h2><p><b>B.Sc. in Statistics</b> — ዩኒቨርሲቲ ስም (2022 - 2026)</p>' +
-      '<h2>ክህሎቶች (Skills)</h2><ul><li>Data Analysis (SPSS, CSPro, Excel)</li><li>Microsoft Office &amp; Reporting</li></ul>',
+      '<h1>FULL NAME</h1>' +
+      '<p>Addis Ababa, Ethiopia • +251 9XX XXX XXX • email@example.com</p>' +
+      '<h2>Education</h2><p><b>B.Sc. Degree</b> — University Name (2022 – 2026)</p>' +
+      '<h2>Skills</h2><ul><li>Data Analysis (SPSS, CSPro, Excel)</li><li>Reporting &amp; Presentations</li></ul>',
     cover:
       '<div style="text-align:center;"><h1>UNIVERSITY NAME</h1><h2>Department of _______________</h2>' +
       '<p><br/><b>Course Title:</b> _______________________</p>' +
@@ -108,151 +240,104 @@
       '<p><b>Submitted To:</b> _______________________<br/><b>Date:</b> _______________________</p></div>'
   };
 
+  function updateWordStats() {
+    const txt = (App.$('wordCanvas').innerText || '').trim();
+    App.$('wordStats').textContent = `${txt ? txt.split(/\s+/).length : 0} words`;
+  }
+
+  async function exportWordFormat(nameBase, fmt, shareMode) {
+    const canvas = App.$('wordCanvas');
+    const base = cleanBaseName(nameBase, 'New_Document');
+    App.showLoading('Generating ' + fmt.toUpperCase() + '...');
+    try {
+      let bytes, mime, fileName;
+      if (fmt === 'pdf') {
+        bytes = await buildPdfFromParagraphs(base, extractParagraphsFromHtml(canvas));
+        mime = MIME.pdf; fileName = base + '.pdf';
+      } else if (fmt === 'txt') {
+        bytes = new TextEncoder().encode(canvas.innerText || '');
+        mime = MIME.txt; fileName = base + '.txt';
+      } else {
+        bytes = await buildDocxBytes(extractParagraphsFromHtml(canvas));
+        mime = MIME.docx; fileName = base + '.docx';
+      }
+      if (shareMode) App.shareBinaryFile(fileName, mime, bytes);
+      else App.saveBinaryFile(fileName, mime, bytes);
+    } catch (e) { App.toast('❌ ' + e.message); }
+    finally { App.hideLoading(); }
+  }
+
   function initWordEditor() {
     const canvas = App.$('wordCanvas');
+    canvas.addEventListener('input', updateWordStats);
+    updateWordStats();
 
     document.querySelectorAll('#editor-word .tb-btn[data-cmd]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        canvas.focus();
-        document.execCommand(btn.dataset.cmd, false, null);
-      });
+      btn.addEventListener('click', () => { canvas.focus(); document.execCommand(btn.dataset.cmd, false, null); });
     });
-
-    App.$('btnWordH1').addEventListener('click', () => {
-      canvas.focus();
-      document.execCommand('formatBlock', false, 'H1');
-    });
-    App.$('btnWordH2').addEventListener('click', () => {
-      canvas.focus();
-      document.execCommand('formatBlock', false, 'H2');
-    });
-    App.$('wordColorPicker').addEventListener('input', (e) => {
-      canvas.focus();
-      document.execCommand('foreColor', false, e.target.value);
-    });
+    App.$('wordFontSize').addEventListener('change', (e) => { canvas.focus(); document.execCommand('fontSize', false, e.target.value); });
+    App.$('btnWordH1').addEventListener('click', () => { canvas.focus(); document.execCommand('formatBlock', false, 'H1'); });
+    App.$('btnWordH2').addEventListener('click', () => { canvas.focus(); document.execCommand('formatBlock', false, 'H2'); });
+    App.$('wordColorPicker').addEventListener('input', (e) => { canvas.focus(); document.execCommand('foreColor', false, e.target.value); });
+    App.$('wordBgPicker').addEventListener('input', (e) => { canvas.focus(); document.execCommand('hiliteColor', false, e.target.value); });
     App.$('btnWordTable').addEventListener('click', () => {
       canvas.focus();
-      document.execCommand('insertHTML', false,
-        '<table><tr><th>ርዕስ 1</th><th>ርዕስ 2</th><th>ርዕስ 3</th></tr>' +
-        '<tr><td>ውሂብ 1</td><td>ውሂብ 2</td><td>ውሂብ 3</td></tr></table><p></p>');
+      document.execCommand('insertHTML', false, '<table><tr><th>Col 1</th><th>Col 2</th><th>Col 3</th></tr><tr><td>Data 1</td><td>Data 2</td><td>Data 3</td></tr></table><p></p>');
     });
-    App.$('btnWordSign').addEventListener('click', () => openSignModal());
-
+    App.$('btnWordInsertImg').addEventListener('click', () => { App.$('inputWordImage').value = ''; App.$('inputWordImage').click(); });
+    App.$('inputWordImage').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const fr = new FileReader();
+      fr.onload = () => { canvas.focus(); document.execCommand('insertHTML', false, `<p><img src="${fr.result}" alt="Image"/></p>`); };
+      fr.readAsDataURL(f);
+    });
+    App.$('btnWordSign').addEventListener('click', () => App.$('signModal').classList.remove('hidden'));
     App.$('btnWordPaperMode').addEventListener('click', () => {
       const isPaper = canvas.classList.toggle('paper-mode');
       canvas.classList.toggle('dark-mode', !isPaper);
       App.$('btnWordPaperMode').textContent = isPaper ? '☀️ Paper' : '🌙 Dark';
     });
 
-    App.$('wordTemplate').addEventListener('change', (e) => {
-      const key = e.target.value;
-      if (key && WORD_TEMPLATES[key] !== undefined) {
-        canvas.innerHTML = WORD_TEMPLATES[key];
-        App.toast('ቴምፕሌት ተጫኗል');
-      }
-      e.target.value = '';
+    App.$('btnWordSave').addEventListener('click', () => exportWordFormat(App.$('wordTitle').value, 'docx', false));
+    App.$('btnWordSaveAs').addEventListener('click', () => {
+      App.openSaveAsModal({
+        defaultName: App.$('wordTitle').value,
+        formats: [
+          { value: 'docx', label: 'Word Document (.docx)' },
+          { value: 'pdf', label: 'PDF Document (.pdf)' },
+          { value: 'txt', label: 'Plain Text (.txt)' }
+        ],
+        onConfirm: (name, fmt) => { App.$('wordTitle').value = name; exportWordFormat(name, fmt, false); }
+      });
     });
-
-    const getWordName = (ext) => ((App.$('wordTitle').value \vert{}\vert{} 'MICAH_Document').trim().replace(/\.[^.]+$/, '')) + '.' + ext;
-
-    App.$('btnWordSaveDocx').addEventListener('click', async () => {
-      App.showLoading('DOCX በማዘጋጀት ላይ...');
-      try {
-        const bytes = await buildDocxBytes(extractParagraphsFromHtml(canvas));
-        App.saveBinaryFile(getWordName('docx'), MIME.docx, bytes);
-      } catch (e) { App.toast('ስህተት: ' + e.message); }
-      finally { App.hideLoading(); }
+    App.$('btnWordExport').addEventListener('click', () => {
+      const n = App.$('wordTitle').value;
+      App.openExportModal('📤 Export Word Document', [
+        { label: 'Export PDF (.pdf)', icon: 'PDF', badgeCls: 'badge-pdf', onClick: () => exportWordFormat(n, 'pdf', false) },
+        { label: 'Export Word (.docx)', icon: 'W', badgeCls: 'badge-word', onClick: () => exportWordFormat(n, 'docx', false) },
+        { label: 'Export Text (.txt)', icon: 'T', badgeCls: 'badge-txt', onClick: () => exportWordFormat(n, 'txt', false) },
+        { label: 'Print Document', icon: '🖨️', badgeCls: 'badge-excel', onClick: () => App.printHtmlToPdf(n, canvas.innerHTML) }
+      ]);
     });
-
-    App.$('btnWordSavePdf').addEventListener('click', () => {
-      App.printHtmlToPdf(getWordName('pdf'), canvas.innerHTML);
-    });
-
-    App.$('btnWordShare').addEventListener('click', async () => {
-      App.showLoading('Share በማዘጋጀት ላይ...');
-      try {
-        const bytes = await buildDocxBytes(extractParagraphsFromHtml(canvas));
-        App.shareBinaryFile(getWordName('docx'), MIME.docx, bytes);
-      } catch (e) { App.toast('ስህተት: ' + e.message); }
-      finally { App.hideLoading(); }
-    });
+    App.$('btnWordShare').addEventListener('click', () => exportWordFormat(App.$('wordTitle').value, 'docx', true));
   }
-
-  /* -------- E-SIGNATURE MODAL -------- */
-  let signCtx = null, signing = false, signHasInk = false;
-
-  function openSignModal() {
-    App.$('signModal').classList.remove('hidden');
-  }
-
-  function initSignatureModal() {
-    const c = App.$('signCanvas');
-    signCtx = c.getContext('2d');
-    signCtx.lineWidth = 2.6;
-    signCtx.lineCap = 'round';
-    signCtx.strokeStyle = '#06142B';
-
-    const getPos = (ev) => {
-      const r = c.getBoundingClientRect();
-      const pt = ev.touches ? ev.touches[0] : ev;
-      return { x: (pt.clientX - r.left) * (c.width / r.width), y: (pt.clientY - r.top) * (c.height / r.height) };
-    };
-
-    const start = (ev) => {
-      ev.preventDefault();
-      signing = true;
-      signHasInk = true;
-      const p = getPos(ev);
-      signCtx.beginPath();
-      signCtx.moveTo(p.x, p.y);
-    };
-    const move = (ev) => {
-      if (!signing) return;
-      ev.preventDefault();
-      const p = getPos(ev);
-      signCtx.lineTo(p.x, p.y);
-      signCtx.stroke();
-    };
-    const end = () => { signing = false; };
-
-    c.addEventListener('mousedown', start);
-    c.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', end);
-    c.addEventListener('touchstart', start, { passive: false });
-    c.addEventListener('touchmove', move, { passive: false });
-    c.addEventListener('touchend', end);
-
-    App.$('btnSignClear').addEventListener('click', () => {
-      signCtx.clearRect(0, 0, c.width, c.height);
-      signHasInk = false;
-    });
-    App.$('btnSignClose').addEventListener('click', () => App.$('signModal').classList.add('hidden'));
-
-    App.$('btnSignSavePng').addEventListener('click', () => {
-      if (!signHasInk) return App.toast('መጀመሪያ ፊርማዎን ይፈርሙ');
-      const b64 = c.toDataURL('image/png').split(',')[1];
-      App.saveBinaryFile('MICAH_Signature.png', MIME.png, App.base64ToUint8(b64));
-      App.$('signModal').classList.add('hidden');
-    });
-
-    App.$('btnSignInsertWord').addEventListener('click', () => {
-      if (!signHasInk) return App.toast('መጀመሪያ ፊርማዎን ይፈርሙ');
-      const dataUrl = c.toDataURL('image/png');
-      App.$('signModal').classList.add('hidden');
-      App.switchEditor('word');
-      App.$('wordCanvas').innerHTML += `<p><img src="${dataUrl}" alt="Signature" style="max-width:170px;"/></p>`;
-      App.toast('✅ ፊርማው Word ሰነድ ላይ ገብቷል');
-    });
-  }
-  /* -------- EXCEL EDITOR -------- */
-  let excelRows = [
-    ['ተ.ቁ', 'ዝርዝር (Item)', 'ብዛት', 'ዋጋ', 'ጠቅላላ'],
-    ['1', 'ደብተር', '5', '120', '=C2*D2'],
-    ['2', 'እስክሪብቶ', '10', '35', '=C3*D3'],
-    ['', 'ድምር (Total)', '', '', '=SUM(E2:E3)'],
-    ['', '', '', '', '']
+  /* -------- MULTI-SHEET EXCEL STUDIO -------- */
+  let excelSheets = [
+    {
+      name: 'Sheet1',
+      rows: [
+        ['No.', 'Item', 'Qty', 'Price', 'Total'],
+        ['1', 'Notebook', '5', '120', '=C2*D2'],
+        ['2', 'Pen Pack', '10', '35', '=C3*D3'],
+        ['', 'Grand Total', '', '', '=SUM(E2:E3)'],
+        ['', '', '', '', '']
+      ]
+    }
   ];
-  let selR = 0, selC = 0;
+  let activeSheetIdx = 0, selR = 0, selC = 0;
+
+  function currentRows() { return excelSheets[activeSheetIdx].rows; }
 
   function colLabel(idx) {
     let s = '', n = idx + 1;
@@ -273,9 +358,9 @@
     return { r: parseInt(m[2], 10) - 1, c: c - 1 };
   }
 
-  function evalExcelCell(r, c, depth) {
+  function evalExcelCell(rows, r, c, depth) {
     if ((depth || 0) > 8) return '#ERR';
-    const raw = (excelRows[r] && excelRows[r][c] !== undefined) ? String(excelRows[r][c]) : '';
+    const raw = (rows[r] && rows[r][c] !== undefined) ? String(rows[r][c]) : '';
     if (!raw.startsWith('=')) return raw;
     try {
       let expr = raw.slice(1).trim().toUpperCase();
@@ -285,7 +370,7 @@
         const vals = [];
         for (let rr = Math.min(p1.r, p2.r); rr <= Math.max(p1.r, p2.r); rr++) {
           for (let cc = Math.min(p1.c, p2.c); cc <= Math.max(p1.c, p2.c); cc++) {
-            const v = parseFloat(evalExcelCell(rr, cc, (depth || 0) + 1));
+            const v = parseFloat(evalExcelCell(rows, rr, cc, (depth || 0) + 1));
             if (!isNaN(v)) vals.push(v);
           }
         }
@@ -298,45 +383,50 @@
         if (fn === 'MAX') return String(Math.max.apply(null, vals));
         return '0';
       });
-
       expr = expr.replace(/\b([A-Z]+\d+)\b/g, (ref) => {
         const p = parseCellRef(ref);
         if (!p) return '0';
-        const v = parseFloat(evalExcelCell(p.r, p.c, (depth || 0) + 1));
+        const v = parseFloat(evalExcelCell(rows, p.r, p.c, (depth || 0) + 1));
         return isNaN(v) ? '0' : String(v);
       });
-
       if (!/^[0-9+\-*/().\s]+$/.test(expr)) return '#ERR';
       const val = Function('"use strict"; return (' + expr + ');')();
       return Number.isFinite(val) ? String(Math.round(val * 100) / 100) : '#ERR';
-    } catch (e) {
-      return '#ERR';
-    }
+    } catch (e) { return '#ERR'; }
   }
 
   function renderExcelGrid() {
-    const tbl = App.$('excelTable');
-    const colCount = Math.max(5, ...excelRows.map((r) => r.length));
-    excelRows.forEach((r) => { while (r.length < colCount) r.push(''); });
+    const tabWrap = App.$('excelSheetTabs');
+    tabWrap.innerHTML = '';
+    excelSheets.forEach((sh, i) => {
+      const b = document.createElement('button');
+      b.className = 'mini-sheet-btn' + (i === activeSheetIdx ? ' active' : '');
+      b.textContent = sh.name;
+      b.addEventListener('click', () => { activeSheetIdx = i; selR = 0; selC = 0; renderExcelGrid(); });
+      tabWrap.appendChild(b);
+    });
+
+    const rows = currentRows();
+    const colCount = Math.max(5, ...rows.map((r) => r.length));
+    rows.forEach((r) => { while (r.length < colCount) r.push(''); });
 
     let html = '<thead><tr><th>#</th>';
     for (let c = 0; c < colCount; c++) html += `<th>${colLabel(c)}</th>`;
     html += '</tr></thead><tbody>';
-
-    for (let r = 0; r < excelRows.length; r++) {
+    for (let r = 0; r < rows.length; r++) {
       html += `<tr><td class="row-num">${r + 1}</td>`;
       for (let c = 0; c < colCount; c++) {
         const active = r === selR && c === selC ? ' selected-cell' : '';
-        const disp = evalExcelCell(r, c, 0);
-        html += `<td class="${active}" data-r="${r}" data-c="${c}" contenteditable="true">${App.escapeHtml(disp)}</td>`;
+        html += `<td class="${active}" data-r="${r}" data-c="${c}" contenteditable="true">${App.escapeHtml(evalExcelCell(rows, r, c, 0))}</td>`;
       }
       html += '</tr>';
     }
     html += '</tbody>';
+    const tbl = App.$('excelTable');
     tbl.innerHTML = html;
 
     App.$('excelActiveCell').textContent = colLabel(selC) + (selR + 1);
-    App.$('excelFormulaInput').value = excelRows[selR] ? (excelRows[selR][selC] || '') : '';
+    App.$('excelFormulaInput').value = rows[selR] ? (rows[selR][selC] || '') : '';
 
     tbl.querySelectorAll('td[data-r]').forEach((td) => {
       td.addEventListener('focus', () => {
@@ -344,110 +434,122 @@
         selC = parseInt(td.dataset.c, 10);
         tbl.querySelectorAll('td.selected-cell').forEach((x) => x.classList.remove('selected-cell'));
         td.classList.add('selected-cell');
-        const raw = excelRows[selR][selC] || '';
+        const raw = rows[selR][selC] || '';
         if (raw.startsWith('=')) td.textContent = raw;
         App.$('excelActiveCell').textContent = colLabel(selC) + (selR + 1);
         App.$('excelFormulaInput').value = raw;
       });
       td.addEventListener('blur', () => {
         const r = parseInt(td.dataset.r, 10), c = parseInt(td.dataset.c, 10);
-        excelRows[r][c] = td.textContent.trim();
+        rows[r][c] = td.textContent.trim();
         renderExcelGrid();
       });
     });
   }
 
-  function buildEvaluatedMatrix() {
-    return excelRows.map((row, r) => row.map((_, c) => {
-      const v = evalExcelCell(r, c, 0);
-      return v !== '' && !isNaN(Number(v)) ? Number(v) : v;
-    }));
+  function makeWorkbookBytes() {
+    const wb = XLSX.utils.book_new();
+    excelSheets.forEach((sh) => {
+      const m = sh.rows.map((row, r) => row.map((_, c) => {
+        const v = evalExcelCell(sh.rows, r, c, 0);
+        return v !== '' && !isNaN(Number(v)) ? Number(v) : v;
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(m), sh.name.slice(0, 30));
+    });
+    return new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
+  }
+
+  async function exportExcelFormat(nameBase, fmt, shareMode) {
+    const base = cleanBaseName(nameBase, 'MICAH_Sheet');
+    App.showLoading('Generating ' + fmt.toUpperCase() + '...');
+    try {
+      let bytes, mime, fileName;
+      if (fmt === 'csv') {
+        const rows = currentRows();
+        const csv = rows.map((row, r) => row.map((_, c) => `"${String(evalExcelCell(rows, r, c, 0)).replace(/"/g, '""')}"`).join(',')).join('\n');
+        bytes = new TextEncoder().encode('\uFEFF' + csv);
+        mime = MIME.csv; fileName = base + '.csv';
+      } else if (fmt === 'pdf') {
+        const rows = currentRows();
+        const paras = [{ text: base, heading: 1 }];
+        rows.forEach((row, r) => {
+          const line = row.map((_, c) => evalExcelCell(rows, r, c, 0)).filter(Boolean).join('   |   ');
+          if (line) paras.push({ text: line, bold: r === 0 });
+        });
+        bytes = await buildPdfFromParagraphs(base, paras);
+        mime = MIME.pdf; fileName = base + '.pdf';
+      } else {
+        bytes = makeWorkbookBytes();
+        mime = MIME.xlsx; fileName = base + '.xlsx';
+      }
+      if (shareMode) App.shareBinaryFile(fileName, mime, bytes);
+      else App.saveBinaryFile(fileName, mime, bytes);
+    } catch (e) { App.toast('❌ ' + e.message); }
+    finally { App.hideLoading(); }
   }
 
   function initExcelEditor() {
     renderExcelGrid();
-
-    const applyFormulaBar = () => {
-      if (!excelRows[selR]) return;
-      excelRows[selR][selC] = App.$('excelFormulaInput').value;
+    const applyFormula = () => {
+      const rows = currentRows();
+      if (!rows[selR]) return;
+      rows[selR][selC] = App.$('excelFormulaInput').value;
       renderExcelGrid();
     };
-    App.$('btnExcelRecalc').addEventListener('click', applyFormulaBar);
-    App.$('excelFormulaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyFormulaBar(); });
-
-    App.$('btnExcelAddRow').addEventListener('click', () => {
-      excelRows.push(new Array(excelRows[0].length).fill(''));
+    App.$('btnExcelRecalc').addEventListener('click', applyFormula);
+    App.$('excelFormulaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyFormula(); });
+    const insertQuickFx = (fn) => {
+      const col = colLabel(selC), endR = Math.max(2, selR);
+      currentRows()[selR][selC] = `=${fn}(${col}2:${col}${endR})`;
       renderExcelGrid();
+    };
+    App.$('btnFxSum').addEventListener('click', () => insertQuickFx('SUM'));
+    App.$('btnFxAvg').addEventListener('click', () => insertQuickFx('AVERAGE'));
+    App.$('btnExcelAddSheet').addEventListener('click', () => {
+      excelSheets.push({ name: `Sheet${excelSheets.length + 1}`, rows: Array.from({ length: 6 }, () => ['', '', '', '', '']) });
+      activeSheetIdx = excelSheets.length - 1; selR = 0; selC = 0; renderExcelGrid();
     });
-    App.$('btnExcelAddCol').addEventListener('click', () => {
-      excelRows.forEach((r) => r.push(''));
-      renderExcelGrid();
-    });
+    App.$('btnExcelAddRow').addEventListener('click', () => { currentRows().push(new Array(currentRows()[0].length).fill('')); renderExcelGrid(); });
+    App.$('btnExcelAddCol').addEventListener('click', () => { currentRows().forEach((r) => r.push('')); renderExcelGrid(); });
     App.$('btnExcelDelRow').addEventListener('click', () => {
-      if (excelRows.length <= 2) return App.toast('ቢያንስ 2 ረድፍ ያስፈልጋል');
-      excelRows.pop();
-      selR = Math.min(selR, excelRows.length - 1);
-      renderExcelGrid();
+      if (currentRows().length <= 2) return App.toast('Minimum 2 rows required');
+      currentRows().pop(); selR = Math.min(selR, currentRows().length - 1); renderExcelGrid();
     });
-
-    App.$('excelTemplate').addEventListener('change', (e) => {
-      const k = e.target.value;
-      if (k === 'blank') excelRows = Array.from({ length: 6 }, () => ['', '', '', '', '']);
-      else if (k === 'budget') {
-        excelRows = [
-          ['ምድብ (Category)', 'የታቀደ (ETB)', 'ወጪ (ETB)', 'ቀሪ (Balance)'],
-          ['ምግብ', '4500', '3900', '=B2-C2'],
-          ['ትራንስፖርት', '1200', '1050', '=B3-C3'],
-          ['ኢንተርኔት', '800', '800', '=B4-C4'],
-          ['ጠቅላላ', '=SUM(B2:B4)', '=SUM(C2:C4)', '=SUM(D2:D4)']
-        ];
-      } else if (k === 'attendance') {
-        excelRows = [
-          ['ተ.ቁ', 'ሙሉ ስም', 'ሰኞ', 'ማክሰኞ', 'ረቡዕ', 'ጠቅላላ'],
-          ['1', 'አበበ ከበደ', '1', '1', '1', '=SUM(C2:E2)'],
-          ['2', 'ሳራ ታደሰ', '1', '0', '1', '=SUM(C3:E3)']
-        ];
-      }
-      if (k) { selR = 0; selC = 0; renderExcelGrid(); App.toast('Excel ቴምፕሌት ተጫኗል'); }
-      e.target.value = '';
+    App.$('btnExcelSave').addEventListener('click', () => exportExcelFormat(App.$('excelTitle').value, 'xlsx', false));
+    App.$('btnExcelSaveAs').addEventListener('click', () => {
+      App.openSaveAsModal({
+        defaultName: App.$('excelTitle').value,
+        formats: [
+          { value: 'xlsx', label: 'Excel Workbook (.xlsx)' },
+          { value: 'csv', label: 'CSV Spreadsheet (.csv)' },
+          { value: 'pdf', label: 'PDF Document (.pdf)' }
+        ],
+        onConfirm: (name, fmt) => { App.$('excelTitle').value = name; exportExcelFormat(name, fmt, false); }
+      });
     });
-
-    const getName = (ext) => ((App.$('excelTitle').value \vert{}\vert{} 'MICAH_Sheet').trim().replace(/\.[^.]+$/, '')) + '.' + ext;
-    const makeXlsxBytes = () => {
-      const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.aoa_to_sheet(buildEvaluatedMatrix());
-      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-      return new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
-    };
-
-    App.$('btnExcelSaveXlsx').addEventListener('click', () => {
-      try { App.saveBinaryFile(getName('xlsx'), MIME.xlsx, makeXlsxBytes()); }
-      catch (e) { App.toast('XLSX ስህተት: ' + e.message); }
+    App.$('btnExcelExport').addEventListener('click', () => {
+      const n = App.$('excelTitle').value;
+      App.openExportModal('📤 Export Excel Sheet', [
+        { label: 'Export Excel (.xlsx)', icon: 'X', badgeCls: 'badge-excel', onClick: () => exportExcelFormat(n, 'xlsx', false) },
+        { label: 'Export CSV (.csv)', icon: 'CSV', badgeCls: 'badge-word', onClick: () => exportExcelFormat(n, 'csv', false) },
+        { label: 'Export PDF (.pdf)', icon: 'PDF', badgeCls: 'badge-pdf', onClick: () => exportExcelFormat(n, 'pdf', false) },
+        { label: 'Print Sheet', icon: '🖨️', badgeCls: 'badge-txt', onClick: () => {
+          const rows = currentRows();
+          const h = `<h2>${App.escapeHtml(n)}</h2><table>` + rows.map((r, i) => '<tr>' + r.map((_, c) => i === 0 ? `<th>${App.escapeHtml(evalExcelCell(rows, i, c, 0))}</th>` : `<td>${App.escapeHtml(evalExcelCell(rows, i, c, 0))}</td>`).join('') + '</tr>').join('') + '</table>';
+          App.printHtmlToPdf(n, h);
+        } }
+      ]);
     });
-    App.$('btnExcelSaveCsv').addEventListener('click', () => {
-      const csv = buildEvaluatedMatrix().map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-      App.saveBinaryFile(getName('csv'), MIME.csv, new TextEncoder().encode('\uFEFF' + csv));
-    });
-    App.$('btnExcelSavePdf').addEventListener('click', () => {
-      const m = buildEvaluatedMatrix();
-      const html = `<h2>${App.escapeHtml(App.$('excelTitle').value)}</h2><table>` +
-        m.map((r, i) => '<tr>' + r.map((v) => i === 0 ? `<th>${App.escapeHtml(v)}</th>` : `<td>${App.escapeHtml(v)}</td>`).join('') + '</tr>').join('') + '</table>';
-      App.printHtmlToPdf(getName('pdf'), html);
-    });
-    App.$('btnExcelShare').addEventListener('click', () => {
-      try { App.shareBinaryFile(getName('xlsx'), MIME.xlsx, makeXlsxBytes()); }
-      catch (e) { App.toast('Share ስህተት: ' + e.message); }
-    });
+    App.$('btnExcelShare').addEventListener('click', () => exportExcelFormat(App.$('excelTitle').value, 'xlsx', true));
   }
-
-  /* -------- POWERPOINT EDITOR -------- */
+  /* -------- POWERPOINT STUDIO, CREATE HUB & E-SIGNATURE -------- */
   let pptSlides = [
-    { title: 'MICAH Office Presentation', body: '• ዘመናዊ የፕሬዘንቴሽን ስላይድ\n• 100% Offline PPTX & PDF Export', image: null },
-    { title: 'ዋና ነጥቦች (Key Points)', body: '• ቀላል ዲዛይን እና ፈጣን አሰራር\n• የአማርኛ እና እንግሊዝኛ ድጋፍ', image: null }
+    { title: 'MICAH Office Presentation', body: '• Modern 16:9 Slide Deck\n• 100% Offline PPTX & Direct PDF Export', image: null },
+    { title: 'Key Highlights', body: '• Fast, clean design\n• Full English & Amharic support', image: null }
   ];
-  let pptIdx = 0;
+  let pptIdx = 0, ssIdx = 0;
 
-  const PPT_THEME_COLORS = {
+  const PPT_THEMES = {
     navy: { bg: '06142B', title: '96FF00', text: 'F5FAFF' },
     white: { bg: 'FFFFFF', title: '06142B', text: '1E293B' },
     blue: { bg: '0B5ED7', title: 'FFFFFF', text: 'E2F1FF' },
@@ -457,21 +559,14 @@
   function renderPptUI() {
     const s = pptSlides[pptIdx] || pptSlides[0];
     const theme = App.$('pptTheme').value || 'navy';
-    const card = App.$('pptPreviewCard');
-    card.className = 'ppt-preview theme-' + theme;
-    App.$('pptPreviewTitle').textContent = s.title || '(ርዕስ የለም)';
+    App.$('pptPreviewCard').className = 'ppt-preview theme-' + theme;
+    App.$('pptPreviewTitle').textContent = s.title || '(Untitled)';
     App.$('pptPreviewBody').textContent = s.body || '';
     App.$('pptPreviewNum').textContent = `Slide ${pptIdx + 1} / ${pptSlides.length}`;
 
     const imgEl = App.$('pptPreviewImg');
-    if (s.image) {
-      imgEl.src = s.image;
-      imgEl.classList.remove('hidden');
-      App.$('btnPptClearImg').classList.remove('hidden');
-    } else {
-      imgEl.classList.add('hidden');
-      App.$('btnPptClearImg').classList.add('hidden');
-    }
+    if (s.image) { imgEl.src = s.image; imgEl.classList.remove('hidden'); App.$('btnPptClearImg').classList.remove('hidden'); }
+    else { imgEl.classList.add('hidden'); App.$('btnPptClearImg').classList.add('hidden'); }
 
     App.$('pptSlideTitle').value = s.title;
     App.$('pptSlideBody').value = s.body;
@@ -487,39 +582,57 @@
     });
   }
 
+  async function makePptxBytes() {
+    if (!window.PptxGenJS) throw new Error('PPTX engine not loaded');
+    const pptx = new PptxGenJS();
+    pptx.layout = 'LAYOUT_16x9';
+    const tc = PPT_THEMES[App.$('pptTheme').value] || PPT_THEMES.navy;
+    pptSlides.forEach((s, i) => {
+      const slide = pptx.addSlide();
+      slide.background = { color: tc.bg };
+      slide.addText(s.title || `Slide ${i + 1}`, { x: 0.6, y: 0.5, w: 8.8, h: 0.9, fontSize: 28, bold: true, color: tc.title });
+      slide.addText(s.body || '', { x: 0.6, y: 1.6, w: s.image ? 5.2 : 8.8, h: 3.4, fontSize: 17, color: tc.text, valign: 'top' });
+      if (s.image) slide.addImage({ data: s.image, x: 6.0, y: 1.6, w: 3.4, h: 3.2 });
+      slide.addText(`MICAH Office • ${i + 1}/${pptSlides.length}`, { x: 0.6, y: 5.15, w: 8.8, h: 0.3, fontSize: 10, color: tc.text, align: 'right' });
+    });
+    return App.base64ToUint8(await pptx.write({ outputType: 'base64' }));
+  }
+
+  async function exportPptFormat(nameBase, fmt, shareMode) {
+    const base = cleanBaseName(nameBase, 'MICAH_Slides');
+    App.showLoading('Generating ' + fmt.toUpperCase() + '...');
+    try {
+      const bytes = fmt === 'pdf' ? await buildPdfFromSlides(pptSlides, App.$('pptTheme').value) : await makePptxBytes();
+      const mime = fmt === 'pdf' ? MIME.pdf : MIME.pptx;
+      const fileName = base + '.' + fmt;
+      if (shareMode) App.shareBinaryFile(fileName, mime, bytes);
+      else App.saveBinaryFile(fileName, mime, bytes);
+    } catch (e) { App.toast('❌ ' + e.message); }
+    finally { App.hideLoading(); }
+  }
+
+  function renderSlideshowFrame() {
+    const s = pptSlides[ssIdx] || pptSlides[0];
+    const stage = App.$('slideshowStage');
+    stage.className = 'slideshow-stage ppt-preview theme-' + (App.$('pptTheme').value || 'navy');
+    stage.style.borderRadius = '0'; stage.style.border = 'none';
+    App.$('ssTitle').textContent = s.title || '';
+    App.$('ssBody').textContent = s.body || '';
+    const img = App.$('ssImg');
+    if (s.image) { img.src = s.image; img.classList.remove('hidden'); }
+    else img.classList.add('hidden');
+    App.$('ssCounter').textContent = `${ssIdx + 1} / ${pptSlides.length}`;
+  }
+
   function initPptEditor() {
     renderPptUI();
-
     App.$('pptTheme').addEventListener('change', renderPptUI);
-    App.$('pptSlideTitle').addEventListener('input', (e) => {
-      pptSlides[pptIdx].title = e.target.value;
-      App.$('pptPreviewTitle').textContent = e.target.value || '(ርዕስ የለም)';
-    });
-    App.$('pptSlideBody').addEventListener('input', (e) => {
-      pptSlides[pptIdx].body = e.target.value;
-      App.$('pptPreviewBody').textContent = e.target.value;
-    });
-    App.$('btnPptAddSlide').addEventListener('click', () => {
-      pptSlides.push({ title: `Slide ${pptSlides.length + 1}`, body: '• አዲስ ነጥብ', image: null });
-      pptIdx = pptSlides.length - 1;
-      renderPptUI();
-    });
-    App.$('btnPptDupSlide').addEventListener('click', () => {
-      pptSlides.splice(pptIdx + 1, 0, Object.assign({}, pptSlides[pptIdx]));
-      pptIdx++;
-      renderPptUI();
-    });
-    App.$('btnPptDelSlide').addEventListener('click', () => {
-      if (pptSlides.length <= 1) return App.toast('ቢያንስ 1 ስላይድ ያስፈልጋል');
-      pptSlides.splice(pptIdx, 1);
-      pptIdx = Math.max(0, pptIdx - 1);
-      renderPptUI();
-    });
-
-    App.$('btnPptAttachImg').addEventListener('click', () => {
-      App.$('inputPptImage').value = '';
-      App.$('inputPptImage').click();
-    });
+    App.$('pptSlideTitle').addEventListener('input', (e) => { pptSlides[pptIdx].title = e.target.value; App.$('pptPreviewTitle').textContent = e.target.value || '(Untitled)'; });
+    App.$('pptSlideBody').addEventListener('input', (e) => { pptSlides[pptIdx].body = e.target.value; App.$('pptPreviewBody').textContent = e.target.value; });
+    App.$('btnPptAddSlide').addEventListener('click', () => { pptSlides.push({ title: `Slide ${pptSlides.length + 1}`, body: '• New bullet point', image: null }); pptIdx = pptSlides.length - 1; renderPptUI(); });
+    App.$('btnPptDupSlide').addEventListener('click', () => { pptSlides.splice(pptIdx + 1, 0, Object.assign({}, pptSlides[pptIdx])); pptIdx++; renderPptUI(); });
+    App.$('btnPptDelSlide').addEventListener('click', () => { if (pptSlides.length <= 1) return App.toast('At least 1 slide required'); pptSlides.splice(pptIdx, 1); pptIdx = Math.max(0, pptIdx - 1); renderPptUI(); });
+    App.$('btnPptAttachImg').addEventListener('click', () => { App.$('inputPptImage').value = ''; App.$('inputPptImage').click(); });
     App.$('inputPptImage').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
@@ -527,68 +640,109 @@
       fr.onload = () => { pptSlides[pptIdx].image = fr.result; renderPptUI(); };
       fr.readAsDataURL(f);
     });
-    App.$('btnPptClearImg').addEventListener('click', () => {
-      pptSlides[pptIdx].image = null;
-      renderPptUI();
-    });
+    App.$('btnPptClearImg').addEventListener('click', () => { pptSlides[pptIdx].image = null; renderPptUI(); });
 
-    const getName = (ext) => ((App.$('pptTitle').value \vert{}\vert{} 'MICAH_Presentation').trim().replace(/\.[^.]+$/, '')) + '.' + ext;
+    App.$('btnPptPlay').addEventListener('click', () => { ssIdx = pptIdx; renderSlideshowFrame(); App.$('slideshowModal').classList.remove('hidden'); });
+    App.$('btnSsExit').addEventListener('click', () => App.$('slideshowModal').classList.add('hidden'));
+    App.$('btnSsPrev').addEventListener('click', () => { ssIdx = Math.max(0, ssIdx - 1); renderSlideshowFrame(); });
+    App.$('btnSsNext').addEventListener('click', () => { ssIdx = Math.min(pptSlides.length - 1, ssIdx + 1); renderSlideshowFrame(); });
 
-    async function makePptxBytes() {
-      if (!window.PptxGenJS) throw new Error('PPTX engine not loaded');
-      const pptx = new PptxGenJS();
-      pptx.layout = 'LAYOUT_16x9';
-      const tc = PPT_THEME_COLORS[App.$('pptTheme').value] || PPT_THEME_COLORS.navy;
-
-      pptSlides.forEach((s, i) => {
-        const slide = pptx.addSlide();
-        slide.background = { color: tc.bg };
-        slide.addText(s.title || `Slide ${i + 1}`, {
-          x: 0.6, y: 0.5, w: 8.8, h: 0.9, fontSize: 28, bold: true, color: tc.title
-        });
-        slide.addText(s.body || '', {
-          x: 0.6, y: 1.6, w: s.image ? 5.2 : 8.8, h: 3.4, fontSize: 17, color: tc.text, valign: 'top'
-        });
-        if (s.image) {
-          slide.addImage({ data: s.image, x: 6.0, y: 1.6, w: 3.4, h: 3.2 });
-        }
-        slide.addText(`MICAH Office • ${i + 1}/${pptSlides.length}`, {
-          x: 0.6, y: 5.15, w: 8.8, h: 0.3, fontSize: 10, color: tc.text, align: 'right'
-        });
+    App.$('btnPptSave').addEventListener('click', () => exportPptFormat(App.$('pptTitle').value, 'pptx', false));
+    App.$('btnPptSaveAs').addEventListener('click', () => {
+      App.openSaveAsModal({
+        defaultName: App.$('pptTitle').value,
+        formats: [{ value: 'pptx', label: 'PowerPoint Deck (.pptx)' }, { value: 'pdf', label: 'PDF Slides (.pdf)' }],
+        onConfirm: (name, fmt) => { App.$('pptTitle').value = name; exportPptFormat(name, fmt, false); }
       });
-
-      const b64 = await pptx.write({ outputType: 'base64' });
-      return App.base64ToUint8(b64);
-    }
-
-    App.$('btnPptSavePptx').addEventListener('click', async () => {
-      App.showLoading('PPTX በማዘጋጀት ላይ...');
-      try { App.saveBinaryFile(getName('pptx'), MIME.pptx, await makePptxBytes()); }
-      catch (e) { App.toast('PPTX ስህተት: ' + e.message); }
-      finally { App.hideLoading(); }
     });
-
-    App.$('btnPptSavePdf').addEventListener('click', () => {
-      const html = pptSlides.map((s, i) =>
-        `<div class="ppt-print-slide"><h1>${App.escapeHtml(s.title)}</h1>` +
-        `<p style="white-space:pre-wrap;font-size:16px;">${App.escapeHtml(s.body)}</p>` +
-        (s.image ? `<img src="${s.image}" style="max-height:240px;margin-top:12px;"/>` : '') +
-        `<div style="margin-top:16px;color:#64748B;font-size:12px;">Slide ${i + 1} / ${pptSlides.length}</div></div>`
-      ).join('');
-      App.printHtmlToPdf(getName('pdf'), html);
+    App.$('btnPptExport').addEventListener('click', () => {
+      const n = App.$('pptTitle').value;
+      App.openExportModal('📤 Export Presentation', [
+        { label: 'Export PDF (.pdf)', icon: 'PDF', badgeCls: 'badge-pdf', onClick: () => exportPptFormat(n, 'pdf', false) },
+        { label: 'Export PPTX (.pptx)', icon: 'P', badgeCls: 'badge-ppt', onClick: () => exportPptFormat(n, 'pptx', false) }
+      ]);
     });
+    App.$('btnPptShare').addEventListener('click', () => exportPptFormat(App.$('pptTitle').value, 'pptx', true));
+  }
 
-    App.$('btnPptShare').addEventListener('click', async () => {
-      App.showLoading('Share በማዘጋጀት ላይ...');
-      try { App.shareBinaryFile(getName('pptx'), MIME.pptx, await makePptxBytes()); }
-      catch (e) { App.toast('Share ስህተት: ' + e.message); }
-      finally { App.hideLoading(); }
+  function initCreateHub() {
+    document.querySelectorAll('[data-launch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [kind, tpl] = btn.dataset.launch.split(':');
+        if (kind === 'tool' && tpl === 'img') {
+          App.switchTab('tools'); App.$('inputImgToPdf').value = ''; App.$('inputImgToPdf').click(); return;
+        }
+        if (kind === 'word') {
+          App.$('wordTitle').value = tpl === 'blank' ? 'New_Document' : `MICAH_${tpl.toUpperCase()}`;
+          App.$('wordCanvas').innerHTML = WORD_TEMPLATES[tpl] || '<p></p>';
+          updateWordStats(); App.switchEditor('word');
+        } else if (kind === 'excel') {
+          let rows = Array.from({ length: 6 }, () => ['', '', '', '', '']);
+          if (tpl === 'budget') {
+            rows = [
+              ['Category', 'Planned (ETB)', 'Spent (ETB)', 'Balance'],
+              ['Food', '4500', '3900', '=B2-C2'],
+              ['Transport', '1200', '1050', '=B3-C3'],
+              ['Internet', '800', '800', '=B4-C4'],
+              ['Total', '=SUM(B2:B4)', '=SUM(C2:C4)', '=SUM(D2:D4)']
+            ];
+          } else if (tpl === 'attendance') {
+            rows = [
+              ['No.', 'Full Name', 'Mon', 'Tue', 'Wed', 'Total'],
+              ['1', 'Abebe Kebede', '1', '1', '1', '=SUM(C2:E2)'],
+              ['2', 'Sara Tadesse', '1', '0', '1', '=SUM(C3:E3)']
+            ];
+          }
+          excelSheets = [{ name: 'Sheet1', rows }];
+          activeSheetIdx = 0; selR = 0; selC = 0;
+          App.$('excelTitle').value = tpl === 'blank' ? 'MICAH_Sheet' : `MICAH_${tpl}`;
+          renderExcelGrid(); App.switchEditor('excel');
+        } else if (kind === 'ppt') {
+          pptSlides = tpl === 'business' ? [
+            { title: 'Project Overview', body: '• Objectives & Scope\n• Key Milestones\n• Expected Impact', image: null },
+            { title: 'Problem & Opportunity', body: '• Current challenges\n• Market needs & gaps', image: null },
+            { title: 'Proposed Solution', body: '• Core features\n• Timeline & execution plan', image: null },
+            { title: 'Thank You!', body: '• Questions & Discussion\n• Contact: MICAH Office', image: null }
+          ] : [{ title: 'New Presentation', body: '• Add your main points here', image: null }];
+          pptIdx = 0; App.$('pptTitle').value = tpl === 'business' ? 'Project_Deck' : 'MICAH_Slides';
+          renderPptUI(); App.switchEditor('ppt');
+        }
+      });
     });
   }
-  /* -------- OFFLINE CONVERTERS & PDF TOOLKIT -------- */
-  let pendingSplitBytes = null;
-  let pendingSplitTotal = 0;
-  let pendingSplitName = 'document';
+
+  function initSignatureModal() {
+    const c = App.$('signCanvas');
+    const ctx = c.getContext('2d');
+    ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.strokeStyle = '#06142B';
+    let drawing = false, hasInk = false;
+    const pos = (ev) => {
+      const r = c.getBoundingClientRect();
+      const pt = ev.touches ? ev.touches[0] : ev;
+      return { x: (pt.clientX - r.left) * (c.width / r.width), y: (pt.clientY - r.top) * (c.height / r.height) };
+    };
+    const start = (ev) => { ev.preventDefault(); drawing = true; hasInk = true; const p = pos(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    const move = (ev) => { if (!drawing) return; ev.preventDefault(); const p = pos(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+    const end = () => { drawing = false; };
+    c.addEventListener('mousedown', start); c.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+    c.addEventListener('touchstart', start, { passive: false }); c.addEventListener('touchmove', move, { passive: false }); c.addEventListener('touchend', end);
+
+    App.$('btnSignClear').addEventListener('click', () => { ctx.clearRect(0, 0, c.width, c.height); hasInk = false; });
+    App.$('btnSignClose').addEventListener('click', () => App.$('signModal').classList.add('hidden'));
+    App.$('btnSignSavePng').addEventListener('click', () => {
+      if (!hasInk) return App.toast('Please draw your signature first');
+      App.saveBinaryFile('MICAH_Signature.png', MIME.png, App.base64ToUint8(c.toDataURL('image/png').split(',')[1]));
+      App.$('signModal').classList.add('hidden');
+    });
+    App.$('btnSignInsertWord').addEventListener('click', () => {
+      if (!hasInk) return App.toast('Please draw your signature first');
+      App.$('signModal').classList.add('hidden'); App.switchEditor('word');
+      App.$('wordCanvas').innerHTML += `<p><img src="${c.toDataURL('image/png')}" alt="Signature" style="max-width:170px;"/></p>`;
+      App.toast('✅ Signature inserted into Word');
+    });
+  }
+  /* -------- OFFLINE CONVERTERS & WORKING READER BRIDGE -------- */
+  let pendingSplitBytes = null, pendingSplitTotal = 0, pendingSplitName = 'document';
 
   function showToolStatus(title, msg, fileName, mime, bytes) {
     App.$('toolStatusTitle').textContent = title;
@@ -597,13 +751,10 @@
     acts.innerHTML = '';
     if (bytes) {
       const btnOpen = document.createElement('button');
-      btnOpen.className = 'btn-blue small-btn';
-      btnOpen.textContent = '👁️ ክፈት';
-      btnOpen.addEventListener('click', () => App.openFileFromArrayBuffer(fileName, bytes.buffer));
-
+      btnOpen.className = 'btn-blue small-btn'; btnOpen.textContent = '👁️ Open';
+      btnOpen.addEventListener('click', () => App.openFileFromArrayBuffer(fileName, bytes.buffer, true));
       const btnShare = document.createElement('button');
-      btnShare.className = 'btn-lime small-btn';
-      btnShare.textContent = '↗ Share';
+      btnShare.className = 'btn-lime small-btn'; btnShare.textContent = '↗ Share';
       btnShare.addEventListener('click', () => App.shareBinaryFile(fileName, mime, bytes));
       acts.append(btnOpen, btnShare);
     }
@@ -615,47 +766,62 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
     const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
     const paras = [];
-
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
       const tc = await page.getTextContent();
       const line = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
       if (line) paras.push({ text: line });
     }
-    if (!paras.length) {
-      paras.push({ text: 'ማሳሰቢያ: ይህ PDF ፎቶ (Scanned Image) ስለሆነ ጽሁፍ አልተገኘበትም።' });
-    }
-
-    const outName = fileName.replace(/\.pdf$/i, '') + '.docx';
+    if (!paras.length) paras.push({ text: 'Note: This PDF contains scanned images with no selectable text.' });
+    const outName = cleanBaseName(fileName, 'Converted') + '.docx';
     const docxBytes = await buildDocxBytes(paras);
     const res = App.saveBinaryFile(outName, MIME.docx, docxBytes);
-    showToolStatus('✅ PDF ወደ Word ተቀይሯል', res.path || outName, outName, MIME.docx, docxBytes);
+    showToolStatus('✅ Converted PDF to Word', res.path || outName, outName, MIME.docx, docxBytes);
+  }
+
+  async function convertDocxBufferToPdf(fileName, arrayBuffer) {
+    if (!window.mammoth) throw new Error('DOCX engine not loaded');
+    const resHtml = await mammoth.convertToHtml({ arrayBuffer });
+    const tmp = document.createElement('div');
+    tmp.innerHTML = resHtml.value || '<p>(Empty Document)</p>';
+    const outName = cleanBaseName(fileName, 'Converted') + '.pdf';
+    const pdfBytes = await buildPdfFromParagraphs(outName, extractParagraphsFromHtml(tmp));
+    const res = App.saveBinaryFile(outName, MIME.pdf, pdfBytes);
+    showToolStatus('✅ Converted Word to PDF', res.path || outName, outName, MIME.pdf, pdfBytes);
+  }
+
+  async function convertPptxBufferToPdf(fileName, arrayBuffer) {
+    if (!window.JSZip) throw new Error('PPTX engine not loaded');
+    const zip = await JSZip.loadAsync(arrayBuffer);
+    const slidePaths = Object.keys(zip.files)
+      .filter((p) => /^ppt\/slides\/slide\d+\.xml$/i.test(p))
+      .sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
+    if (!slidePaths.length) throw new Error('No slides found in PPTX file');
+    const parser = new DOMParser(), slides = [];
+    for (let i = 0; i < slidePaths.length; i++) {
+      const doc = parser.parseFromString(await zip.files[slidePaths[i]].async('string'), 'application/xml');
+      const paras = Array.from(doc.getElementsByTagNameNS('*', 'p'))
+        .map((p) => Array.from(p.getElementsByTagNameNS('*', 't')).map((t) => t.textContent).join('').trim()).filter(Boolean);
+      slides.push({ title: paras[0] || `Slide ${i + 1}`, body: paras.slice(1).join('\n'), image: null });
+    }
+    const outName = cleanBaseName(fileName, 'Presentation') + '.pdf';
+    const pdfBytes = await buildPdfFromSlides(slides, 'white');
+    const res = App.saveBinaryFile(outName, MIME.pdf, pdfBytes);
+    showToolStatus('✅ Converted PPT to PDF', res.path || outName, outName, MIME.pdf, pdfBytes);
   }
 
   function imageFileToJpegBytes(file) {
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
+      const url = URL.createObjectURL(file), img = new Image();
       img.onload = () => {
-        const maxDim = 1600;
         let w = img.width, h = img.height;
-        if (w > maxDim || h > maxDim) {
-          const ratio = Math.min(maxDim / w, maxDim / h);
-          w = Math.round(w * ratio);
-          h = Math.round(h * ratio);
-        }
-        const cv = document.createElement('canvas');
-        cv.width = w;
-        cv.height = h;
-        const ctx = cv.getContext('2d');
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
+        if (w > 1600 || h > 1600) { const r = Math.min(1600 / w, 1600 / h); w = Math.round(w * r); h = Math.round(h * r); }
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d'); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(url);
-        const b64 = cv.toDataURL('image/jpeg', 0.88).split(',')[1];
-        resolve({ bytes: App.base64ToUint8(b64), width: w, height: h });
+        resolve({ bytes: App.base64ToUint8(cv.toDataURL('image/jpeg', 0.88).split(',')[1]), width: w, height: h });
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('ፎቶውን ማንበብ አልተቻለም')); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Invalid image')); };
       img.src = url;
     });
   }
@@ -667,9 +833,7 @@
       if (!p) return;
       if (p.includes('-')) {
         const [a, b] = p.split('-').map((x) => parseInt(x.trim(), 10));
-        if (!isNaN(a) && !isNaN(b)) {
-          for (let i = Math.max(1, a); i <= Math.min(total, b); i++) set.add(i - 1);
-        }
+        if (!isNaN(a) && !isNaN(b)) for (let i = Math.max(1, a); i <= Math.min(total, b); i++) set.add(i - 1);
       } else {
         const n = parseInt(p, 10);
         if (!isNaN(n) && n >= 1 && n <= total) set.add(n - 1);
@@ -679,192 +843,201 @@
   }
 
   function initTools() {
-    // 1. PDF -> Word (.docx)
-    App.$('toolPdfToDocx').addEventListener('click', () => {
-      App.$('inputPdfToDocx').value = '';
-      App.$('inputPdfToDocx').click();
-    });
+    App.$('toolPdfToDocx').addEventListener('click', () => { App.$('inputPdfToDocx').value = ''; App.$('inputPdfToDocx').click(); });
     App.$('inputPdfToDocx').addEventListener('change', async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      App.showLoading('PDF ወደ Word በመቀየር ላይ...');
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      if (!f.name.toLowerCase().endsWith('.pdf')) return App.toast('Please select a .pdf file');
+      App.showLoading('Converting PDF to Word...');
       try { await convertPdfBytesToDocx(f.name, new Uint8Array(await f.arrayBuffer())); }
-      catch (err) { App.toast('ስህተት: ' + err.message); }
-      finally { App.hideLoading(); }
+      catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
 
-    // 2. Word (.docx) -> PDF (Full Ethiopic Font Support via Native Print)
-    App.$('toolDocxToPdf').addEventListener('click', () => {
-      App.$('inputDocxToPdf').value = '';
-      App.$('inputDocxToPdf').click();
-    });
+    App.$('toolDocxToPdf').addEventListener('click', () => { App.$('inputDocxToPdf').value = ''; App.$('inputDocxToPdf').click(); });
     App.$('inputDocxToPdf').addEventListener('change', async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      App.showLoading('Word ወደ PDF በማዘጋጀት ላይ...');
-      try {
-        const res = await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() });
-        App.hideLoading();
-        App.printHtmlToPdf(f.name.replace(/\.docx$/i, '') + '.pdf', res.value || '<p></p>');
-        showToolStatus('📄 ወደ PDF ዝግጁ ነው', 'በPrint መስኮቱ ላይ "Save as PDF" የሚለውን ይጫኑ።');
-      } catch (err) {
-        App.hideLoading();
-        App.toast('ስህተት: ' + err.message);
-      }
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      if (!f.name.toLowerCase().endsWith('.docx')) return App.toast('Please select a .docx file');
+      App.showLoading('Converting Word to PDF...');
+      try { await convertDocxBufferToPdf(f.name, await f.arrayBuffer()); }
+      catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
 
-    // 3. Images -> PDF
-    App.$('toolImgToPdf').addEventListener('click', () => {
-      App.$('inputImgToPdf').value = '';
-      App.$('inputImgToPdf').click();
+    App.$('toolPptToPdf').addEventListener('click', () => { App.$('inputPptToPdf').value = ''; App.$('inputPptToPdf').click(); });
+    App.$('inputPptToPdf').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      if (!f.name.toLowerCase().endsWith('.pptx')) return App.toast('Please select a .pptx file');
+      App.showLoading('Converting PPT to PDF...');
+      try { await convertPptxBufferToPdf(f.name, await f.arrayBuffer()); }
+      catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
+
+    App.$('toolImgToPdf').addEventListener('click', () => { App.$('inputImgToPdf').value = ''; App.$('inputImgToPdf').click(); });
     App.$('inputImgToPdf').addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      if (!files.length) return;
-      App.showLoading(`${files.length} ፎቶ ወደ PDF በመቀየር ላይ...`);
+      const files = Array.from(e.target.files || []); if (!files.length) return;
+      App.showLoading(`Converting ${files.length} image(s) to PDF...`);
       try {
         const pdfDoc = await PDFLib.PDFDocument.create();
         for (const f of files) {
           const imgObj = await imageFileToJpegBytes(f);
           const jpg = await pdfDoc.embedJpg(imgObj.bytes);
-          const page = pdfDoc.addPage([595.28, 841.89]); // A4
-          const margin = 24;
-          const scale = Math.min((595.28 - margin * 2) / imgObj.width, (841.89 - margin * 2) / imgObj.height);
-          const dw = imgObj.width * scale, dh = imgObj.height * scale;
+          const page = pdfDoc.addPage([595.28, 841.89]);
+          const sc = Math.min(547.28 / imgObj.width, 793.89 / imgObj.height);
+          const dw = imgObj.width * sc, dh = imgObj.height * sc;
           page.drawImage(jpg, { x: (595.28 - dw) / 2, y: (841.89 - dh) / 2, width: dw, height: dh });
         }
-        const outBytes = await pdfDoc.save();
-        const outName = `MICAH_Images_${Date.now().toString().slice(-4)}.pdf`;
+        const outBytes = await pdfDoc.save(), outName = `MICAH_Images_${Date.now().toString().slice(-4)}.pdf`;
         const res = App.saveBinaryFile(outName, MIME.pdf, outBytes);
-        showToolStatus('✅ ፎቶዎች PDF ሆነዋል', res.path || outName, outName, MIME.pdf, outBytes);
-      } catch (err) { App.toast('ስህተት: ' + err.message); }
-      finally { App.hideLoading(); }
+        showToolStatus('✅ Images Converted to PDF', res.path || outName, outName, MIME.pdf, outBytes);
+      } catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
 
-    // 4. Merge PDF
-    App.$('toolMergePdf').addEventListener('click', () => {
-      App.$('inputMergePdf').value = '';
-      App.$('inputMergePdf').click();
-    });
+    App.$('toolMergePdf').addEventListener('click', () => { App.$('inputMergePdf').value = ''; App.$('inputMergePdf').click(); });
     App.$('inputMergePdf').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
-      if (files.length < 2) return App.toast('እባክዎ 2 ወይም ከዚያ በላይ PDF ፋይሎችን ይምረጡ');
-      App.showLoading('PDFዎችን በማገናኘት ላይ...');
+      if (files.length < 2) return App.toast('Please select 2 or more PDF files');
+      App.showLoading('Merging PDFs...');
       try {
         const merged = await PDFLib.PDFDocument.create();
         for (const f of files) {
           const src = await PDFLib.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true });
-          const copied = await merged.copyPages(src, src.getPageIndices());
-          copied.forEach((p) => merged.addPage(p));
+          (await merged.copyPages(src, src.getPageIndices())).forEach((p) => merged.addPage(p));
         }
-        const outBytes = await merged.save();
-        const outName = `MICAH_Merged_${Date.now().toString().slice(-4)}.pdf`;
+        const outBytes = await merged.save(), outName = `MICAH_Merged_${Date.now().toString().slice(-4)}.pdf`;
         const res = App.saveBinaryFile(outName, MIME.pdf, outBytes);
-        showToolStatus('✅ PDFዎች ተገናኝተዋል', res.path || outName, outName, MIME.pdf, outBytes);
-      } catch (err) { App.toast('Merge ስህተት: ' + err.message); }
-      finally { App.hideLoading(); }
+        showToolStatus('✅ PDFs Merged', res.path || outName, outName, MIME.pdf, outBytes);
+      } catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
 
-    // 5. Split PDF
-    App.$('toolSplitPdf').addEventListener('click', () => {
-      App.$('inputSplitPdf').value = '';
-      App.$('inputSplitPdf').click();
-    });
+    App.$('toolSplitPdf').addEventListener('click', () => { App.$('inputSplitPdf').value = ''; App.$('inputSplitPdf').click(); });
     App.$('inputSplitPdf').addEventListener('change', async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      App.showLoading('PDF ገጾችን በማንበብ ላይ...');
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      App.showLoading('Reading PDF pages...');
       try {
         const buf = await f.arrayBuffer();
         const src = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
-        pendingSplitBytes = new Uint8Array(buf);
-        pendingSplitTotal = src.getPageCount();
-        pendingSplitName = f.name.replace(/\.pdf$/i, '');
-        App.$('splitFileName').textContent = 'ፋይል: ' + f.name;
-        App.$('splitTotalPages').textContent = `ጠቅላላ ገጽ: ${pendingSplitTotal}`;
+        pendingSplitBytes = new Uint8Array(buf); pendingSplitTotal = src.getPageCount(); pendingSplitName = cleanBaseName(f.name, 'Document');
+        App.$('splitFileName').textContent = 'File: ' + f.name;
+        App.$('splitTotalPages').textContent = `Total pages: ${pendingSplitTotal}`;
         App.$('splitRangeInput').value = `1-${Math.min(2, pendingSplitTotal)}`;
         App.$('splitModal').classList.remove('hidden');
-      } catch (err) { App.toast('Split ስህተት: ' + err.message); }
-      finally { App.hideLoading(); }
+      } catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
 
     App.$('btnSplitCancel').addEventListener('click', () => App.$('splitModal').classList.add('hidden'));
     App.$('btnSplitConfirm').addEventListener('click', async () => {
       const indices = parsePageRanges(App.$('splitRangeInput').value, pendingSplitTotal);
-      if (!indices.length) return App.toast('ትክክለኛ የገጽ ቁጥር ያስገቡ (ምሳሌ: 1-3, 5)');
+      if (!indices.length) return App.toast('Enter valid page range (e.g. 1-3, 5)');
       App.$('splitModal').classList.add('hidden');
-      App.showLoading('PDF በመቁረጥ ላይ...');
+      App.showLoading('Splitting PDF...');
       try {
         const src = await PDFLib.PDFDocument.load(pendingSplitBytes, { ignoreEncryption: true });
         const out = await PDFLib.PDFDocument.create();
-        const copied = await out.copyPages(src, indices);
-        copied.forEach((p) => out.addPage(p));
-        const outBytes = await out.save();
-        const outName = `${pendingSplitName}_split.pdf`;
+        (await out.copyPages(src, indices)).forEach((p) => out.addPage(p));
+        const outBytes = await out.save(), outName = `${pendingSplitName}_split.pdf`;
         const res = App.saveBinaryFile(outName, MIME.pdf, outBytes);
-        showToolStatus('✅ PDF ተቆርጧል', `${indices.length} ገጽ ተቀምጧል: ${res.path || outName}`, outName, MIME.pdf, outBytes);
-      } catch (err) { App.toast('Split ስህተት: ' + err.message); }
-      finally { App.hideLoading(); }
+        showToolStatus('✅ PDF Split Done', `${indices.length} page(s) saved: ${res.path || outName}`, outName, MIME.pdf, outBytes);
+      } catch (err) { App.toast('❌ ' + err.message); } finally { App.hideLoading(); }
     });
-
-    // 6. E-Signature Tool Card
-    App.$('toolSignature').addEventListener('click', () => openSignModal());
+    App.$('toolSignature').addEventListener('click', () => App.$('signModal').classList.remove('hidden'));
   }
 
-  /* -------- READER -> EDITOR / CONVERTER BRIDGE -------- */
   function initReaderBridge() {
     App.$('btnReaderEdit').addEventListener('click', () => {
       const rs = App.readerState;
-      App.$('readerModal').classList.add('hidden');
-      rs.open = false;
-      const baseName = rs.name.replace(/\.[^.]+$/, '');
+      App.$('readerModal').classList.add('hidden'); rs.open = false;
+      const base = cleanBaseName(rs.name, 'Document');
 
-      if (rs.type === 'docx' || rs.type === 'txt' || rs.type === 'md') {
-        App.$('wordTitle').value = baseName;
-        App.$('wordCanvas').innerHTML = rs.html || `<p>${App.escapeHtml(rs.text).replace(/\n/g, '<br/>')}</p>`;
-        App.switchEditor('word');
-        App.toast('📝 ወደ Word Editor ገብቷል');
+      if (rs.type === 'docx') {
+        App.$('wordTitle').value = base;
+        App.$('wordCanvas').innerHTML = rs.html || `<p>${App.escapeHtml(rs.text)}</p>`;
+        updateWordStats(); App.switchEditor('word'); App.toast('📝 Opened in Word Studio');
+      } else if (rs.type === 'pdf') {
+        App.$('wordTitle').value = base + '_edited';
+        const htmlParas = (rs.text || '').split(/\n+/).filter(Boolean).map((p) => `<p>${App.escapeHtml(p)}</p>`).join('');
+        App.$('wordCanvas').innerHTML = htmlParas || '<p>(No selectable text found in PDF)</p>';
+        updateWordStats(); App.switchEditor('word'); App.toast('📝 PDF text loaded for editing');
       } else if (['xlsx', 'xls', 'csv'].includes(rs.type) && rs.sheets) {
-        const data = rs.sheets[rs.activeSheetName] || Object.values(rs.sheets)[0];
-        if (data && data.length) {
-          excelRows = data.map((r) => r.map((v) => String(v === undefined || v === null ? '' : v)));
-          selR = 0; selC = 0;
-          App.$('excelTitle').value = baseName;
-          renderExcelGrid();
-          App.switchEditor('excel');
-          App.toast('📊 ወደ Excel Editor ገብቷል');
-        }
+        excelSheets = Object.keys(rs.sheets).map((n) => ({
+          name: n,
+          rows: rs.sheets[n].length ? rs.sheets[n].map((r) => r.map((v) => String(v == null ? '' : v))) : [['', '', '']]
+        }));
+        activeSheetIdx = 0; selR = 0; selC = 0; App.$('excelTitle').value = base;
+        renderExcelGrid(); App.switchEditor('excel'); App.toast('📊 Opened in Excel Studio');
       } else if (rs.type === 'pptx' && rs.slides && rs.slides.length) {
         pptSlides = rs.slides.map((s) => Object.assign({}, s));
-        pptIdx = 0;
-        App.$('pptTitle').value = baseName;
-        renderPptUI();
-        App.switchEditor('ppt');
-        App.toast('📽️ ወደ PowerPoint Editor ገብቷል');
+        pptIdx = 0; App.$('pptTitle').value = base;
+        renderPptUI(); App.switchEditor('ppt'); App.toast('📽️ Opened in PPT Studio');
+      } else {
+        App.$('wordTitle').value = base;
+        App.$('wordCanvas').innerHTML = `<p>${App.escapeHtml(rs.text || '').replace(/\n/g, '<br/>')}</p>`;
+        updateWordStats(); App.switchEditor('word'); App.toast('📝 Opened in Word Studio');
       }
     });
 
     App.$('btnReaderConvert').addEventListener('click', async () => {
       const rs = App.readerState;
-      if (rs.type === 'docx') {
-        App.printHtmlToPdf(rs.name.replace(/\.docx$/i, '.pdf'), rs.html);
-      } else if (rs.type === 'pdf' && rs.bytes) {
-        App.$('readerModal').classList.add('hidden');
-        rs.open = false;
-        App.switchTab('tools');
-        App.showLoading('PDF ወደ Word በመቀየር ላይ...');
-        try { await convertPdfBytesToDocx(rs.name, rs.bytes); }
-        catch (e) { App.toast('ስህተት: ' + e.message); }
-        finally { App.hideLoading(); }
-      }
+      App.showLoading('Converting...');
+      try {
+        App.$('readerModal').classList.add('hidden'); rs.open = false; App.switchTab('tools');
+        if (rs.type === 'pdf' && rs.bytes) await convertPdfBytesToDocx(rs.name, rs.bytes);
+        else if (rs.type === 'docx' && rs.bytes) await convertDocxBufferToPdf(rs.name, rs.bytes.buffer);
+        else if (rs.type === 'pptx' && rs.slides) {
+          const outName = cleanBaseName(rs.name, 'Presentation') + '.pdf';
+          const pdfBytes = await buildPdfFromSlides(rs.slides, 'white');
+          const res = App.saveBinaryFile(outName, MIME.pdf, pdfBytes);
+          showToolStatus('✅ Converted PPT to PDF', res.path || outName, outName, MIME.pdf, pdfBytes);
+        }
+      } catch (e) { App.toast('❌ ' + e.message); } finally { App.hideLoading(); }
+    });
+
+    const runReaderSaveAs = () => {
+      const rs = App.readerState; if (!rs.bytes) return;
+      const fmts = [{ value: rs.type, label: `Original (.${rs.type})` }];
+      if (rs.type === 'pdf') fmts.push({ value: 'docx', label: 'Word (.docx)' }, { value: 'txt', label: 'Plain Text (.txt)' });
+      else if (rs.type === 'docx') fmts.push({ value: 'pdf', label: 'PDF (.pdf)' }, { value: 'txt', label: 'Plain Text (.txt)' });
+      else if (rs.type === 'pptx') fmts.push({ value: 'pdf', label: 'PDF Slides (.pdf)' });
+
+      App.openSaveAsModal({
+        defaultName: rs.name,
+        formats: fmts,
+        onConfirm: async (newName, fmt) => {
+          const base = cleanBaseName(newName, 'Document');
+          App.showLoading('Saving...');
+          try {
+            if (fmt === rs.type) App.saveBinaryFile(`${base}.${fmt}`, MIME[fmt] || 'application/octet-stream', rs.bytes);
+            else if (fmt === 'docx' && rs.type === 'pdf') await convertPdfBytesToDocx(base + '.pdf', rs.bytes);
+            else if (fmt === 'pdf' && rs.type === 'docx') await convertDocxBufferToPdf(base + '.docx', rs.bytes.buffer);
+            else if (fmt === 'pdf' && rs.type === 'pptx' && rs.slides) App.saveBinaryFile(base + '.pdf', MIME.pdf, await buildPdfFromSlides(rs.slides, 'white'));
+            else if (fmt === 'txt') App.saveBinaryFile(base + '.txt', MIME.txt, new TextEncoder().encode(rs.text || ''));
+          } catch (e) { App.toast('❌ ' + e.message); } finally { App.hideLoading(); }
+        }
+      });
+    };
+
+    App.$('btnReaderSaveAs').addEventListener('click', runReaderSaveAs);
+    App.$('btnReaderShare').addEventListener('click', () => {
+      const rs = App.readerState;
+      if (rs.bytes) App.shareBinaryFile(rs.name, MIME[rs.type] || '*/*', rs.bytes);
+    });
+    App.$('btnReaderExportMenu').addEventListener('click', () => {
+      const rs = App.readerState;
+      const opts = [
+        { label: 'Save Copy', icon: '💾', badgeCls: 'badge-excel', onClick: () => rs.bytes && App.saveBinaryFile(rs.name, MIME[rs.type] || 'application/octet-stream', rs.bytes) },
+        { label: 'Save As...', icon: '📝', badgeCls: 'badge-word', onClick: runReaderSaveAs },
+        { label: 'Share File', icon: '↗', badgeCls: 'badge-ppt', onClick: () => rs.bytes && App.shareBinaryFile(rs.name, MIME[rs.type] || '*/*', rs.bytes) },
+        { label: 'Print', icon: '🖨️', badgeCls: 'badge-txt', onClick: () => App.printHtmlToPdf(rs.name, rs.html || `<pre style="white-space:pre-wrap;">${App.escapeHtml(rs.text)}</pre>`) }
+      ];
+      if (rs.type === 'pdf') opts.unshift({ label: 'Export to Word', icon: 'W', badgeCls: 'badge-word', onClick: () => App.$('btnReaderConvert').click() });
+      if (rs.type === 'docx' || rs.type === 'pptx') opts.unshift({ label: 'Export to PDF', icon: 'PDF', badgeCls: 'badge-pdf', onClick: () => App.$('btnReaderConvert').click() });
+      App.openExportModal('📄 File Actions — ' + rs.name, opts);
     });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    initCreateHub();
     initWordEditor();
-    initSignatureModal();
     initExcelEditor();
     initPptEditor();
+    initSignatureModal();
     initTools();
     initReaderBridge();
   });
