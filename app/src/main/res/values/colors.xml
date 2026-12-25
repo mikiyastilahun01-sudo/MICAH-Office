@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="midnight_navy">#06142B</color>
+    <color name="deep_navy_card">#0D2040</color>
+    <color name="electric_cyan">#00C8F0</color>
+    <color name="electric_blue">#168BFF</color>
+    <color name="neon_lime">#96FF00</color>
+    <color name="ice_white">#F5FAFF</color>
+    <color name="steel_gray">#91A5BD</color>
+</resources>
