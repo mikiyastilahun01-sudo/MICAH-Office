@@ -700,46 +700,99 @@
   <input id="inputSplitPdf" type="file" class="hidden" accept="*/*" />
   <input id="inputPptImage" type="file" class="hidden" accept="image/*" />
   <input id="inputWordImage" type="file" class="hidden" accept="image/*" />
-
-  <!-- Bundled Offline Engines -->
-    <!-- Error Detector -->
+  <!-- 1. Error Detector (ከሌሎች ስክሪፕቶች በፊት መሆን አለበት) -->
   <script>
     window._micahErrs = [];
+    window._showMicahErrs = function (msg) {
+      if (msg) window._micahErrs.push(String(msg).replace(/</g, '&lt;'));
+      if (!window._micahErrs.length || !document.body) return;
+      var box = document.getElementById('micahErrBox');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'micahErrBox';
+        box.style.cssText = 'position:fixed;left:10px;right:10px;top:64px;z-index:999999;background:#7F1D1D;color:#FEF2F2;border:1.5px solid #F87171;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.45;max-height:45vh;overflow:auto;word-break:break-word;box-shadow:0 8px 24px rgba(0,0,0,0.5);';
+        document.body.appendChild(box);
+      }
+      box.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+        '<b>⚠️ Error Found (' + window._micahErrs.length + ')</b>' +
+        '<button onclick="this.parentNode.parentNode.remove()" style="background:#991B1B;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-weight:bold;">✕</button>' +
+        '</div>• ' + window._micahErrs.join('<br>• ');
+    };
     window.addEventListener('error', function (e) {
       var src = (e.filename || '').split('/').pop() || 'script';
-      window._micahErrs.push(src + ' (line ' + (e.lineno || '?') + '): ' + (e.message || 'Error'));
+      window._showMicahErrs(src + ' (line ' + (e.lineno || '?') + '): ' + (e.message || 'Error'));
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e.reason;
+      window._showMicahErrs('Async Error: ' + (r && r.message ? r.message : String(r)));
     });
   </script>
 
-  <!-- Bundled Offline Engines -->
-  <script src="libs/jszip.min.js"></script>
-  <script src="libs/mammoth.browser.min.js"></script>
-  <script src="libs/xlsx.full.min.js"></script>
-  <script src="libs/pptxgen.bundle.js"></script>
-  <script src="libs/pdf-lib.min.js"></script>
-  <script src="libs/pdf.min.js"></script>
+  <!-- 2. Bundled Offline Engines -->
+  <script defer src="libs/jszip.min.js"></script>
+  <script defer src="libs/mammoth.browser.min.js"></script>
+  <script defer src="libs/xlsx.full.min.js"></script>
+  <script defer src="libs/pptxgen.bundle.js"></script>
+  <script defer src="libs/pdf-lib.min.js"></script>
+  <script defer src="libs/pdf.min.js"></script>
   <script src="app-core.js"></script>
-  <script src="app-editors.js"></script>
-  <script src="app-tools.js"></script>
+  <script defer src="app-editors.js"></script>
+  <script defer src="app-tools.js"></script>
+  <script defer src="pdf-unlimited.js"></script>
 
-  <!-- Intro Fail-Safe -->
+  <!-- 3. Open-With Auto-Receiver & Health Check -->
   <script>
-    setTimeout(function () {
-      var sp = document.getElementById('splashScreen');
-      if (sp) sp.classList.add('fade-out');
-      if (!window.MicahApp) window._micahErrs.push('app-core.js አልሰራም (ኮዱ ተቆርጧል ወይም ስህተት አለው)');
-      else if (!window.MicahApp.Utils) window._micahErrs.push('app-editors.js አልሰራም (ኮዱ ተቆርጧል ወይም ፋይሉ የለም)');
-      if (window._micahErrs.length) {
-        var box = document.createElement('div');
-        box.style.cssText = 'position:fixed;left:10px;right:10px;top:66px;z-index:99999;background:#7F1D1D;color:#FEF2F2;border:1.5px solid #F87171;border-radius:12px;padding:10px 12px;font-size:12px;max-height:42vh;overflow:auto;word-break:break-word;';
-        box.innerHTML = '<b>⚠️ Error Found:</b><br>' + window._micahErrs.join('<br>');
-        document.body.appendChild(box);
+    (function () {
+      function safeCheckPending() {
+        try {
+          if (!window.AndroidBridge || !AndroidBridge.consumePendingNativeOpen) return false;
+          var raw = AndroidBridge.consumePendingNativeOpen();
+          if (!raw) return false;
+          var data = JSON.parse(raw);
+          if (window.MicahApp && MicahApp.readerState) MicahApp.readerState.nativePdf = null;
+          if (data.kind === 'pdf') {
+            if (typeof window.onNativePdfOpened === 'function') window.onNativePdfOpened(data);
+            else window._showMicahErrs('pdf-unlimited.js አልተጫነም (onNativePdfOpened የለም)');
+          } else if (typeof window.onNativeFileOpened === 'function') {
+            window.onNativeFileOpened(data);
+          } else {
+            window._showMicahErrs('onNativeFileOpened አልተገኘም');
+          }
+          return true;
+        } catch (err) {
+          window._showMicahErrs('Open-With Error: ' + err.message);
+          return false;
+        }
       }
-    }, 1500);
+
+      function burstPoll() {
+        if (safeCheckPending()) return;
+        var tries = 0;
+        var iv = setInterval(function () {
+          tries++;
+          if (safeCheckPending() || tries >= 15) clearInterval(iv);
+        }, 350);
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        window.checkPendingNativeOpen = safeCheckPending;
+        if (window.AndroidBridge && AndroidBridge.markJsReady) AndroidBridge.markJsReady();
+        burstPoll();
+      });
+      window.addEventListener('load', function () { window.checkPendingNativeOpen = safeCheckPending; burstPoll(); });
+      window.addEventListener('focus', burstPoll);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) burstPoll(); });
+
+      setTimeout(function () {
+        var sp = document.getElementById('splashScreen');
+        if (sp) sp.classList.add('fade-out');
+        if (!window.MicahApp) window._showMicahErrs('app-core.js አልሰራም');
+        else if (!window.MicahApp.Utils) window._showMicahErrs('app-editors.js አልሰራም');
+        else if (typeof window.onNativePdfOpened !== 'function') window._showMicahErrs('pdf-unlimited.js አልሰራም (ኮዱ ተቆርጧል ወይም ስህተት አለው)');
+        else if (window._micahErrs.length) window._showMicahErrs();
+      }, 1800);
+    })();
   </script>
 </body>
 </html>
-
-</body>
-</html>
-
