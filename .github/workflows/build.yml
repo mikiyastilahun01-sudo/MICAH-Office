@@ -1,0 +1,73 @@
+name: Build MICAH Office APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate App Icons from logo.png
+        run: |
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/res/mipmap-mdpi \
+                   app/src/main/res/mipmap-hdpi \
+                   app/src/main/res/mipmap-xhdpi \
+                   app/src/main/res/mipmap-xxhdpi \
+                   app/src/main/res/mipmap-xxxhdpi
+
+          if [ -f "logo.png" ]; then
+            cp logo.png app/src/main/assets/logo.png
+            command -v convert >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+            convert logo.png -resize 48x48   app/src/main/res/mipmap-mdpi/ic_launcher.png
+            convert logo.png -resize 72x72   app/src/main/res/mipmap-hdpi/ic_launcher.png
+            convert logo.png -resize 96x96   app/src/main/res/mipmap-xhdpi/ic_launcher.png
+            convert logo.png -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+            convert logo.png -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+            cp app/src/main/res/mipmap-mdpi/ic_launcher.png    app/src/main/res/mipmap-mdpi/ic_launcher_round.png
+            cp app/src/main/res/mipmap-hdpi/ic_launcher.png    app/src/main/res/mipmap-hdpi/ic_launcher_round.png
+            cp app/src/main/res/mipmap-xhdpi/ic_launcher.png   app/src/main/res/mipmap-xhdpi/ic_launcher_round.png
+            cp app/src/main/res/mipmap-xxhdpi/ic_launcher.png  app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
+            cp app/src/main/res/mipmap-xxxhdpi/ic_launcher.png app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          else
+            echo "WARNING: logo.png not found in repository root!"
+            exit 1
+          fi
+
+      - name: Bundle Offline Office & PDF Engines
+        run: |
+          mkdir -p app/src/main/assets/libs
+          curl -fSL "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" -o app/src/main/assets/libs/jszip.min.js
+          curl -fSL "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" -o app/src/main/assets/libs/mammoth.browser.min.js
+          curl -fSL "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -o app/src/main/assets/libs/xlsx.full.min.js
+          curl -fSL "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" -o app/src/main/assets/libs/pptxgen.bundle.js
+          curl -fSL "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" -o app/src/main/assets/libs/pdf-lib.min.js
+          curl -fSL "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" -o app/src/main/assets/libs/pdf.min.js
+          curl -fSL "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js" -o app/src/main/assets/libs/pdf.worker.min.js
+          curl -fSL "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosansethiopic/NotoSansEthiopic%5Bwdth%2Cwght%5D.ttf" -o app/src/main/assets/libs/NotoSansEthiopic.ttf || true
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MICAH-Office-Debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
