@@ -46,7 +46,7 @@ import java.io.OutputStream;
 public class MainActivity extends AppCompatActivity {
 
     private static final String APP_URL = "https://appassets.androidplatform.net/assets/index.html";
-    private static final int MAX_OPEN_FILE_BYTES = 35 * 1024 * 1024; // 35MB safe limit
+    private static final int MAX_OPEN_FILE_BYTES = 40 * 1024 * 1024;
 
     private WebView webView;
     private WebView printWebView;
@@ -146,26 +146,24 @@ public class MainActivity extends AppCompatActivity {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
 
+                // Always allow picking all document types without Android MIME-filter blocking
+                boolean onlyImages = false;
                 String[] acceptTypes = params.getAcceptTypes();
-                if (acceptTypes != null && acceptTypes.length == 1 && !acceptTypes[0].isEmpty()) {
-                    intent.setType(acceptTypes[0]);
-                } else {
-                    intent.setType("*/*");
-                    if (acceptTypes != null && acceptTypes.length > 1) {
-                        intent.putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes);
-                    }
+                if (acceptTypes != null && acceptTypes.length == 1 && "image/*".equals(acceptTypes[0])) {
+                    onlyImages = true;
                 }
+                intent.setType(onlyImages ? "image/*" : "*/*");
 
                 if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
 
                 try {
-                    filePickerLauncher.launch(Intent.createChooser(intent, "ፋይል ይምረጡ - MICAH Office"));
+                    filePickerLauncher.launch(Intent.createChooser(intent, "Select File - MICAH Office"));
                     return true;
                 } catch (Exception e) {
                     filePathCallback = null;
-                    Toast.makeText(MainActivity.this, "ፋይል መምረጫ መክፈት አልተቻለም", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Cannot open file picker", Toast.LENGTH_SHORT).show();
                     return false;
                 }
             }
@@ -185,7 +183,6 @@ public class MainActivity extends AppCompatActivity {
         handleIncomingIntent(getIntent());
         webView.loadUrl(APP_URL);
     }
-
     @Override
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
@@ -224,7 +221,7 @@ public class MainActivity extends AppCompatActivity {
                     total += n;
                     if (total > MAX_OPEN_FILE_BYTES) {
                         is.close();
-                        runOnUiThread(() -> Toast.makeText(this, "ፋይሉ ከ35MB በላይ ስለሆነ መክፈት አልተቻለም", Toast.LENGTH_LONG).show());
+                        runOnUiThread(() -> Toast.makeText(this, "File exceeds 40MB limit", Toast.LENGTH_LONG).show());
                         return;
                     }
                     buffer.write(chunk, 0, n);
@@ -240,7 +237,7 @@ public class MainActivity extends AppCompatActivity {
                 String js = "window.onNativeFileOpened && window.onNativeFileOpened(" + payload.toString() + ");";
                 runOnUiThread(() -> webView.evaluateJavascript(js, null));
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "ፋይሉን ማንበብ አልተቻለም: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> Toast.makeText(this, "Failed to open file: " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
         }).start();
     }
@@ -252,9 +249,7 @@ public class MainActivity extends AppCompatActivity {
             cursor = getContentResolver().query(uri, null, null, null, null);
             if (cursor != null && cursor.moveToFirst()) {
                 int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) {
-                    name = cursor.getString(idx);
-                }
+                if (idx >= 0) name = cursor.getString(idx);
             }
         } catch (Exception ignored) {
         } finally {
@@ -347,7 +342,7 @@ public class MainActivity extends AppCompatActivity {
                 );
             } catch (Exception e) {
                 runOnUiThread(() ->
-                        Toast.makeText(MainActivity.this, "Share ማድረግ አልተቻለም: " + e.getMessage(), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_SHORT).show()
                 );
             }
         }
@@ -387,7 +382,7 @@ public class MainActivity extends AppCompatActivity {
                             null
                     );
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "PDF ማዘጋጀት አልተቻለም: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Print failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 }
             });
         }
@@ -416,7 +411,7 @@ public class MainActivity extends AppCompatActivity {
         public String getAppInfo() {
             JSONObject info = new JSONObject();
             try {
-                info.put("version", "1.0.0");
+                info.put("version", "2.0.0");
                 info.put("sdk", Build.VERSION.SDK_INT);
                 info.put("device", Build.MANUFACTURER + " " + Build.MODEL);
             } catch (Exception ignored) {
