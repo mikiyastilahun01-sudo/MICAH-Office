@@ -13,7 +13,7 @@
     <div class="splash-inner">
       <img src="logo.png" alt="MICAH Office" class="splash-logo" />
       <h1 class="splash-title">MICAH <span>Office</span></h1>
-      <p class="splash-sub">Read • Create • Edit • Convert — 100% Offline</p>
+      <p class="splash-sub">Read • Create • Scan • Convert — 100% Offline</p>
       <div class="splash-loader"><div class="splash-bar"></div></div>
     </div>
   </div>
@@ -40,32 +40,8 @@
     <section id="tab-home" class="tab-view active">
       <div class="hero-card">
         <h2 data-i18n="heroTitle">All Your Documents in One Place</h2>
-        <p data-i18n="heroDesc">Read, create, edit, and convert PDF, Word, Excel, PowerPoint, and TXT 100% offline.</p>
+        <p data-i18n="heroDesc">Read, create, scan, edit, and convert PDF, Word, Excel, PowerPoint, and TXT 100% offline.</p>
         <button id="homeOpenBtn" class="btn-lime full-btn" data-i18n="homeOpenBtn">📂 Open File from Device</button>
-      </div>
-
-      <div class="section-head"><span data-i18n="secQuick">Quick Create</span></div>
-      <div class="quick-grid">
-        <button id="homeNewWord" class="quick-card">
-          <div class="q-badge badge-word">W</div>
-          <div class="q-label">Word</div>
-          <div class="q-sub">DOCX / PDF</div>
-        </button>
-        <button id="homeNewExcel" class="quick-card">
-          <div class="q-badge badge-excel">X</div>
-          <div class="q-label">Excel</div>
-          <div class="q-sub">XLSX / CSV</div>
-        </button>
-        <button id="homeNewPpt" class="quick-card">
-          <div class="q-badge badge-ppt">P</div>
-          <div class="q-label">Slides</div>
-          <div class="q-sub">PPTX / PDF</div>
-        </button>
-        <button id="homeGoTools" class="quick-card">
-          <div class="q-badge badge-pdf">⇄</div>
-          <div class="q-label" data-i18n="quickConvert">Convert</div>
-          <div class="q-sub">PDF ↔ DOC</div>
-        </button>
       </div>
 
       <div class="search-wrap">
@@ -79,117 +55,168 @@
         <button class="filter-chip" data-filter="pdf">PDF</button>
         <button class="filter-chip" data-filter="docx">Word</button>
         <button class="filter-chip" data-filter="xlsx">Excel</button>
-        <button class="filter-chip" data-filter="pptx">PPT</button>
+        <button class="filter-chip" data-filter="pptx">Slides</button>
         <button class="filter-chip" data-filter="txt">TXT</button>
       </div>
 
-      <div class="section-head">
-        <span data-i18n="secHistory">Recent History (Saved Offline)</span>
-      </div>
+      <div class="section-head"><span data-i18n="secHistory">Recent History (Saved Offline)</span></div>
       <div id="recentList" class="file-list"></div>
       <div id="recentEmpty" class="empty-box">
         <div class="empty-ico">📄</div>
         <p data-i18n="emptyTitle">No files in history yet</p>
-        <span data-i18n="emptySub">Opened and created files are automatically saved here for instant reopen.</span>
+        <span data-i18n="emptySub">Opened, created, and scanned files are automatically saved here.</span>
       </div>
     </section>
 
-    <!-- ================= TAB 2: CREATE (WPS STYLE) ================= -->
+    <!-- ================= TAB 2: CREATE ================= -->
     <section id="tab-create" class="tab-view">
-      <div class="subtab-bar four-col">
-        <button class="subtab-btn active" data-editor="hub" data-i18n="subHub">✨ New</button>
-        <button class="subtab-btn" data-editor="word">📝 Word</button>
-        <button class="subtab-btn" data-editor="excel">📊 Excel</button>
-        <button class="subtab-btn" data-editor="ppt">📽️ PPT</button>
-      </div>
 
-      <!-- WPS-STYLE CREATE HUB -->
-      <div id="editor-hub" class="editor-panel active">
-        <div class="wps-banner">
-          <h3 data-i18n="wpsTitle">Create Studio</h3>
-          <p data-i18n="wpsSub">Start blank or pick a ready-made template like WPS Office.</p>
-          <div class="wps-blank-row">
-            <button class="wps-blank-btn" data-launch="word:blank"><span class="q-badge badge-word">W</span><span>Doc</span></button>
-            <button class="wps-blank-btn" data-launch="excel:blank"><span class="q-badge badge-excel">X</span><span>Sheet</span></button>
-            <button class="wps-blank-btn" data-launch="ppt:blank"><span class="q-badge badge-ppt">P</span><span>Slides</span></button>
-            <button class="wps-blank-btn" data-launch="tool:img"><span class="q-badge badge-pdf">PDF</span><span>Scan</span></button>
+      <!-- CREATE HUB: 4 Glowing Coded Cards -->
+      <div id="createHubView">
+        <div class="section-head" style="margin-top:2px;"><span data-i18n="createPickTitle">Create New</span></div>
+
+        <div class="glow-create-grid">
+          <button class="glow-card glow-docx" data-create-pick="word">
+            <div class="glow-art">
+              <div class="doc-sheet-bg"><span></span><span></span><span></span></div>
+              <div class="doc-badge-sq sq-word">W</div>
+              <div class="swoosh-ring ring-green"></div>
+            </div>
+            <div class="glow-label">DOCX</div>
+          </button>
+
+          <button class="glow-card glow-slides" data-create-pick="ppt">
+            <div class="glow-art">
+              <div class="doc-sheet-bg sheet-orange"><span></span><span></span><span></span></div>
+              <div class="doc-badge-sq sq-ppt">P</div>
+              <div class="swoosh-ring ring-cyan"></div>
+            </div>
+            <div class="glow-label">SLIDES</div>
+          </button>
+
+          <button class="glow-card glow-excel" data-create-pick="excel">
+            <div class="glow-art">
+              <div class="doc-sheet-bg sheet-green"><span></span><span></span><span></span></div>
+              <div class="doc-badge-sq sq-excel">X</div>
+              <div class="swoosh-ring ring-lime"></div>
+            </div>
+            <div class="glow-label">EXCEL</div>
+          </button>
+
+          <button class="glow-card glow-scan" data-create-pick="scan">
+            <div class="glow-art">
+              <div class="scan-frame">
+                <div class="scan-lid"></div>
+                <div class="scan-beam"></div>
+                <div class="scan-base"></div>
+              </div>
+            </div>
+            <div class="glow-label">SCAN</div>
+          </button>
+        </div>
+
+        <!-- Blank Launcher Card (Shown after picking DOCX / SLIDES / EXCEL) -->
+        <div id="blankLauncherPanel" class="blank-launcher hidden">
+          <div class="blank-launcher-head">
+            <span id="blankLauncherTitle">DOCX Options</span>
+            <button id="btnHideBlankLauncher" class="mini-ico-btn">✕</button>
+          </div>
+          <div class="blank-grid">
+            <button id="btnLaunchBlank" class="blank-card">
+              <div class="blank-plus">+</div>
+              <div id="blankCardLabel" class="blank-lbl">Blank Document</div>
+              <div class="blank-sub" data-i18n="blankFullSub">Home • Insert • Layout • Reference • Review</div>
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- ==================== WORD STUDIO (5 RIBBONS) ==================== -->
+      <div id="editor-word" class="editor-panel">
+        <div class="studio-top-row">
+          <button class="icon-btn back-hub-btn" data-back-hub="1" title="Back">←</button>
+          <input id="wordTitle" class="input-field" type="text" value="New_Document" data-i18n-ph="wordTitlePh" placeholder="Document name..." />
+          <span id="wordStats" class="stats-pill">0w</span>
+        </div>
+
+        <div class="ribbon-tabs" data-ribbon-group="word">
+          <button class="r-tab active" data-rtab="word-home" data-i18n="rHome">Home</button>
+          <button class="r-tab" data-rtab="word-insert" data-i18n="rInsert">Insert</button>
+          <button class="r-tab" data-rtab="word-layout" data-i18n="rLayout">Page Layout</button>
+          <button class="r-tab" data-rtab="word-ref" data-i18n="rRef">Reference</button>
+          <button class="r-tab" data-rtab="word-review" data-i18n="rReview">Review</button>
+        </div>
+
+        <div class="ribbon-body" data-ribbon-body="word">
+          <!-- Word: Home -->
+          <div id="word-home" class="ribbon-pane active">
+            <button class="tb-btn" data-cmd="undo">↩</button>
+            <button class="tb-btn" data-cmd="redo">↪</button>
+            <select id="wordFontSize" class="tb-select">
+              <option value="3">14pt</option><option value="2">12pt</option>
+              <option value="4">16pt</option><option value="5">20pt</option><option value="6">26pt</option>
+            </select>
+            <button class="tb-btn" data-cmd="bold"><b>B</b></button>
+            <button class="tb-btn" data-cmd="italic"><i>I</i></button>
+            <button class="tb-btn" data-cmd="underline"><u>U</u></button>
+            <button id="btnWordH1" class="tb-btn">H1</button>
+            <button id="btnWordH2" class="tb-btn">H2</button>
+            <button class="tb-btn" data-cmd="insertUnorderedList">• List</button>
+            <button class="tb-btn" data-cmd="insertOrderedList">1. List</button>
+            <button class="tb-btn" data-cmd="justifyLeft">⟸</button>
+            <button class="tb-btn" data-cmd="justifyCenter">≡</button>
+            <button class="tb-btn" data-cmd="justifyRight">⟹</button>
+            <label class="tb-btn color-btn">A<input id="wordColorPicker" type="color" value="#111111" /></label>
+            <label class="tb-btn color-btn">🖍<input id="wordBgPicker" type="color" value="#FFF59D" /></label>
+            <button class="tb-btn" data-cmd="removeFormat">✕</button>
+          </div>
+          <!-- Word: Insert -->
+          <div id="word-insert" class="ribbon-pane">
+            <button id="btnWordTable" class="tb-btn">⊞ Table</button>
+            <button id="btnWordInsertImg" class="tb-btn">🖼️ Image</button>
+            <button id="btnWordSign" class="tb-btn">✍️ Sign</button>
+            <button id="btnWordHr" class="tb-btn">― Divider</button>
+            <button id="btnWordDate" class="tb-btn">📅 Date</button>
+            <button id="btnWordPageBreak" class="tb-btn">📄 Page Break</button>
+          </div>
+          <!-- Word: Page Layout -->
+          <div id="word-layout" class="ribbon-pane">
+            <button id="btnWordPaperMode" class="tb-btn cyan-text">☀️ Paper</button>
+            <select id="wordPageSize" class="tb-select">
+              <option value="A4">Size: A4</option>
+              <option value="Letter">Size: Letter</option>
+            </select>
+            <select id="wordMargins" class="tb-select">
+              <option value="normal">Margin: Normal</option>
+              <option value="narrow">Margin: Narrow</option>
+              <option value="wide">Margin: Wide</option>
+            </select>
+            <select id="wordOrientation" class="tb-select">
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+            <select id="wordLineSpace" class="tb-select">
+              <option value="1.5">Line 1.5</option>
+              <option value="1.15">Line 1.15</option>
+              <option value="2.0">Line 2.0</option>
+            </select>
+          </div>
+          <!-- Word: Reference -->
+          <div id="word-ref" class="ribbon-pane">
+            <button id="btnWordToc" class="tb-btn lime-text">📑 Insert TOC</button>
+            <button id="btnWordFootnote" class="tb-btn">¹ Footnote</button>
+            <button id="btnWordCitation" class="tb-btn">❝ Citation</button>
+            <button id="btnWordBookmark" class="tb-btn">🔖 Bookmark</button>
+          </div>
+          <!-- Word: Review -->
+          <div id="word-review" class="ribbon-pane">
+            <button id="btnWordFindReplace" class="tb-btn cyan-text">🔍 Find &amp; Replace</button>
+            <button id="btnWordCountInfo" class="tb-btn">📊 Word Count</button>
+            <button id="btnWordComment" class="tb-btn">💬 Add Note</button>
+            <button id="btnWordLock" class="tb-btn">🔓 Read-Only</button>
           </div>
         </div>
 
-        <div class="section-head"><span data-i18n="wpsTplHead">Ready-Made Templates</span></div>
-        <div class="tpl-grid">
-          <button class="tpl-card" data-launch="word:cv">
-            <div class="tpl-tag tag-word">DOCX</div>
-            <div class="tpl-title" data-i18n="tplCv">CV / Resume</div>
-            <div class="tpl-desc" data-i18n="tplCvDesc">Clean professional resume layout</div>
-          </button>
-          <button class="tpl-card" data-launch="word:letter">
-            <div class="tpl-tag tag-word">DOCX</div>
-            <div class="tpl-title" data-i18n="tplLetter">Application Letter</div>
-            <div class="tpl-desc" data-i18n="tplLetterDesc">Formal job or office request letter</div>
-          </button>
-          <button class="tpl-card" data-launch="word:cover">
-            <div class="tpl-tag tag-word">DOCX</div>
-            <div class="tpl-title" data-i18n="tplCover">Assignment Cover</div>
-            <div class="tpl-desc" data-i18n="tplCoverDesc">University report &amp; title page</div>
-          </button>
-          <button class="tpl-card" data-launch="excel:budget">
-            <div class="tpl-tag tag-excel">XLSX</div>
-            <div class="tpl-title" data-i18n="tplBudget">Monthly Budget</div>
-            <div class="tpl-desc" data-i18n="tplBudgetDesc">Auto SUM &amp; balance formulas</div>
-          </button>
-          <button class="tpl-card" data-launch="excel:attendance">
-            <div class="tpl-tag tag-excel">XLSX</div>
-            <div class="tpl-title" data-i18n="tplAttend">Attendance Sheet</div>
-            <div class="tpl-desc" data-i18n="tplAttendDesc">Weekly tracker with totals</div>
-          </button>
-          <button class="tpl-card" data-launch="ppt:business">
-            <div class="tpl-tag tag-ppt">PPTX</div>
-            <div class="tpl-title" data-i18n="tplDeck">Project Deck</div>
-            <div class="tpl-desc" data-i18n="tplDeckDesc">4-slide modern presentation</div>
-          </button>
-        </div>
-      </div>
-      <!-- WORD STUDIO -->
-      <div id="editor-word" class="editor-panel">
-        <div class="editor-meta-row">
-          <input id="wordTitle" class="input-field" type="text" value="New_Document" data-i18n-ph="wordTitlePh" placeholder="Document name..." />
-          <span id="wordStats" class="stats-pill">0 words</span>
-        </div>
-
-        <div class="toolbar-scroll">
-          <button class="tb-btn" data-cmd="undo" title="Undo">↩</button>
-          <button class="tb-btn" data-cmd="redo" title="Redo">↪</button>
-          <select id="wordFontSize" class="tb-select" title="Size">
-            <option value="3">14pt</option>
-            <option value="2">12pt</option>
-            <option value="4">16pt</option>
-            <option value="5">20pt</option>
-            <option value="6">26pt</option>
-          </select>
-          <button class="tb-btn" data-cmd="bold"><b>B</b></button>
-          <button class="tb-btn" data-cmd="italic"><i>I</i></button>
-          <button class="tb-btn" data-cmd="underline"><u>U</u></button>
-          <button id="btnWordH1" class="tb-btn">H1</button>
-          <button id="btnWordH2" class="tb-btn">H2</button>
-          <button class="tb-btn" data-cmd="insertUnorderedList">• List</button>
-          <button class="tb-btn" data-cmd="insertOrderedList">1. List</button>
-          <button class="tb-btn" data-cmd="justifyLeft">⟸</button>
-          <button class="tb-btn" data-cmd="justifyCenter">≡</button>
-          <button class="tb-btn" data-cmd="justifyRight">⟹</button>
-          <button id="btnWordTable" class="tb-btn">⊞ Table</button>
-          <button id="btnWordInsertImg" class="tb-btn">🖼️ Img</button>
-          <button id="btnWordSign" class="tb-btn" data-i18n="btnSign">✍️ Sign</button>
-          <label class="tb-btn color-btn" title="Text Color">A<input id="wordColorPicker" type="color" value="#111111" /></label>
-          <label class="tb-btn color-btn" title="Highlight">🖍<input id="wordBgPicker" type="color" value="#FFF59D" /></label>
-          <button class="tb-btn" data-cmd="removeFormat">✕</button>
-          <button id="btnWordPaperMode" class="tb-btn cyan-text">☀️ Paper</button>
-        </div>
-
-        <div id="wordCanvas" class="word-canvas paper-mode" contenteditable="true" spellcheck="false">
-          <h2>MICAH Office Document</h2>
-          <p>Start typing in English or Amharic here. Use Save, Save As, Export (DOCX / PDF / TXT), or Share below.</p>
-        </div>
+        <div id="wordCanvas" class="word-canvas paper-mode" contenteditable="true" spellcheck="false"><p></p></div>
 
         <div class="action-bar four-actions">
           <button id="btnWordSave" class="btn-lime" data-i18n="actSave">💾 Save</button>
@@ -199,13 +226,64 @@
         </div>
       </div>
 
-      <!-- EXCEL STUDIO -->
+      <!-- ==================== EXCEL STUDIO (5 RIBBONS) ==================== -->
       <div id="editor-excel" class="editor-panel">
-        <div class="editor-meta-row">
-          <input id="excelTitle" class="input-field" type="text" value="MICAH_Sheet" data-i18n-ph="excelTitlePh" placeholder="Spreadsheet name..." />
-          <div class="excel-quick-fx">
+        <div class="studio-top-row">
+          <button class="icon-btn back-hub-btn" data-back-hub="1" title="Back">←</button>
+          <input id="excelTitle" class="input-field" type="text" value="New_Sheet" data-i18n-ph="excelTitlePh" placeholder="Spreadsheet name..." />
+          <span id="excelLockBadge" class="stats-pill">Editable</span>
+        </div>
+
+        <div class="ribbon-tabs" data-ribbon-group="excel">
+          <button class="r-tab active" data-rtab="excel-home" data-i18n="rHome">Home</button>
+          <button class="r-tab" data-rtab="excel-insert" data-i18n="rInsert">Insert</button>
+          <button class="r-tab" data-rtab="excel-layout" data-i18n="rLayout">Page Layout</button>
+          <button class="r-tab" data-rtab="excel-ref" data-i18n="rRef">Reference</button>
+          <button class="r-tab" data-rtab="excel-review" data-i18n="rReview">Review</button>
+        </div>
+
+        <div class="ribbon-body" data-ribbon-body="excel">
+          <!-- Excel: Home -->
+          <div id="excel-home" class="ribbon-pane active">
+            <button id="btnExcelBold" class="tb-btn"><b>B</b></button>
+            <button id="btnExcelAlignL" class="tb-btn">⟸</button>
+            <button id="btnExcelAlignC" class="tb-btn">≡</button>
+            <button id="btnExcelAlignR" class="tb-btn">⟹</button>
+            <label class="tb-btn color-btn">🎨<input id="excelCellBg" type="color" value="#FEF08A" /></label>
+            <button id="btnExcelClearCell" class="tb-btn">🧹 Clear</button>
+            <button id="btnExcelAddRow" class="tb-btn">+ Row</button>
+            <button id="btnExcelAddCol" class="tb-btn">+ Col</button>
+            <button id="btnExcelDelRow" class="tb-btn danger-text">- Row</button>
+          </div>
+          <!-- Excel: Insert -->
+          <div id="excel-insert" class="ribbon-pane">
+            <button id="btnExcelAddSheet" class="tb-btn lime-text">+ Sheet</button>
+            <button id="btnExcelInsRowAbove" class="tb-btn">↑ Row Above</button>
+            <button id="btnExcelInsDate" class="tb-btn">📅 Date</button>
+            <button id="btnExcelSummary" class="tb-btn cyan-text">📊 Col Summary</button>
+          </div>
+          <!-- Excel: Page Layout -->
+          <div id="excel-layout" class="ribbon-pane">
+            <button id="btnExcelGridToggle" class="tb-btn cyan-text">⊞ Gridlines: ON</button>
+            <button id="btnExcelHeaderStyle" class="tb-btn">🎨 Style Header</button>
+            <select id="excelOrient" class="tb-select">
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </div>
+          <!-- Excel: Reference -->
+          <div id="excel-ref" class="ribbon-pane">
             <button id="btnFxSum" class="tb-btn lime-text">Σ SUM</button>
-            <button id="btnFxAvg" class="tb-btn cyan-text">AVG</button>
+            <button id="btnFxAvg" class="tb-btn cyan-text">AVERAGE</button>
+            <button id="btnFxCount" class="tb-btn">COUNT</button>
+            <button id="btnFxMin" class="tb-btn">MIN</button>
+            <button id="btnFxMax" class="tb-btn">MAX</button>
+          </div>
+          <!-- Excel: Review -->
+          <div id="excel-review" class="ribbon-pane">
+            <button id="btnExcelFindReplace" class="tb-btn cyan-text">🔍 Find &amp; Replace</button>
+            <button id="btnExcelStats" class="tb-btn">📊 Sheet Stats</button>
+            <button id="btnExcelProtect" class="tb-btn">🔓 Protect Sheet</button>
           </div>
         </div>
 
@@ -215,13 +293,7 @@
           <button id="btnExcelRecalc" class="tb-btn">✓</button>
         </div>
 
-        <div class="toolbar-scroll">
-          <div id="excelSheetTabs" class="inline-sheet-tabs"></div>
-          <button id="btnExcelAddSheet" class="tb-btn lime-text">+ Sheet</button>
-          <button id="btnExcelAddRow" class="tb-btn" data-i18n="btnAddRow">+ Row</button>
-          <button id="btnExcelAddCol" class="tb-btn" data-i18n="btnAddCol">+ Col</button>
-          <button id="btnExcelDelRow" class="tb-btn danger-text" data-i18n="btnDelRow">- Row</button>
-        </div>
+        <div id="excelSheetTabs" class="inline-sheet-tabs" style="margin-bottom:6px;overflow-x:auto;"></div>
 
         <div id="excelGridWrap" class="excel-grid-wrap">
           <table id="excelTable" class="excel-table"></table>
@@ -234,45 +306,88 @@
           <button id="btnExcelShare" class="btn-outline" data-i18n="actShare">↗ Share</button>
         </div>
       </div>
-
-      <!-- POWERPOINT STUDIO -->
+      <!-- ==================== SLIDES STUDIO (5 RIBBONS) ==================== -->
       <div id="editor-ppt" class="editor-panel">
-        <div class="editor-meta-row three-col">
-          <input id="pptTitle" class="input-field" type="text" value="MICAH_Slides" data-i18n-ph="pptTitlePh" placeholder="Presentation name..." />
-          <select id="pptTheme" class="select-field">
-            <option value="navy">Midnight Navy</option>
-            <option value="white">Clean White</option>
-            <option value="blue">Electric Blue</option>
-            <option value="dark">Pro Carbon</option>
-          </select>
-          <button id="btnPptPlay" class="tb-btn lime-text" title="Slideshow">▶ Play</button>
+        <div class="studio-top-row">
+          <button class="icon-btn back-hub-btn" data-back-hub="1" title="Back">←</button>
+          <input id="pptTitle" class="input-field" type="text" value="New_Presentation" data-i18n-ph="pptTitlePh" placeholder="Presentation name..." />
+          <button id="btnPptPlay" class="tb-btn lime-text">▶ Play</button>
+        </div>
+
+        <div class="ribbon-tabs" data-ribbon-group="ppt">
+          <button class="r-tab active" data-rtab="ppt-home" data-i18n="rHome">Home</button>
+          <button class="r-tab" data-rtab="ppt-insert" data-i18n="rInsert">Insert</button>
+          <button class="r-tab" data-rtab="ppt-layout" data-i18n="rLayout">Page Layout</button>
+          <button class="r-tab" data-rtab="ppt-ref" data-i18n="rRef">Reference</button>
+          <button class="r-tab" data-rtab="ppt-review" data-i18n="rReview">Review</button>
+        </div>
+
+        <div class="ribbon-body" data-ribbon-body="ppt">
+          <!-- Slides: Home -->
+          <div id="ppt-home" class="ribbon-pane active">
+            <button id="btnPptAddSlide" class="tb-btn lime-text">+ Slide</button>
+            <button id="btnPptDupSlide" class="tb-btn">⧉ Dup</button>
+            <button id="btnPptMoveLeft" class="tb-btn">◀ Move</button>
+            <button id="btnPptMoveRight" class="tb-btn">Move ▶</button>
+            <button id="btnPptBullet" class="tb-btn">• Bullet</button>
+            <button id="btnPptDelSlide" class="tb-btn danger-text">🗑 Del</button>
+          </div>
+          <!-- Slides: Insert -->
+          <div id="ppt-insert" class="ribbon-pane">
+            <button id="btnPptAttachImg" class="tb-btn cyan-text">🖼️ Add Image</button>
+            <button id="btnPptClearImg" class="tb-btn danger-text hidden">✕ Remove Img</button>
+            <button id="btnPptInsDate" class="tb-btn">📅 Date</button>
+            <button id="btnPptInsBox" class="tb-btn">▢ Callout</button>
+          </div>
+          <!-- Slides: Page Layout -->
+          <div id="ppt-layout" class="ribbon-pane">
+            <select id="pptTheme" class="tb-select">
+              <option value="navy">Theme: Navy</option>
+              <option value="white">Theme: White</option>
+              <option value="blue">Theme: Blue</option>
+              <option value="dark">Theme: Carbon</option>
+            </select>
+            <select id="pptAlign" class="tb-select">
+              <option value="left">Align: Left</option>
+              <option value="center">Align: Center</option>
+            </select>
+            <select id="pptRatio" class="tb-select">
+              <option value="16:9">Ratio: 16:9</option>
+              <option value="4:3">Ratio: 4:3</option>
+            </select>
+          </div>
+          <!-- Slides: Reference -->
+          <div id="ppt-ref" class="ribbon-pane">
+            <button id="btnPptAgenda" class="tb-btn lime-text">📑 Insert Agenda</button>
+            <button id="btnPptFooter" class="tb-btn">🏷️ Set Footer</button>
+            <button id="btnPptNumToggle" class="tb-btn cyan-text"># Numbers: ON</button>
+          </div>
+          <!-- Slides: Review -->
+          <div id="ppt-review" class="ribbon-pane">
+            <button id="btnPptFindReplace" class="tb-btn cyan-text">🔍 Find &amp; Replace</button>
+            <button id="btnPptNotesToggle" class="tb-btn">🗒️ Speaker Notes</button>
+            <button id="btnPptStats" class="tb-btn">📊 Deck Info</button>
+          </div>
         </div>
 
         <div id="pptPreviewCard" class="ppt-preview theme-navy">
           <div class="ppt-preview-body-wrap">
             <div class="ppt-preview-text">
               <div id="pptPreviewTitle" class="ppt-p-title">Slide Title</div>
-              <div id="pptPreviewBody" class="ppt-p-body">• Point 1&#10;• Point 2</div>
+              <div id="pptPreviewBody" class="ppt-p-body"></div>
             </div>
             <img id="pptPreviewImg" class="ppt-p-img hidden" alt="Slide Visual" />
           </div>
+          <div id="pptPreviewFooter" class="ppt-p-footer">MICAH Office</div>
           <div id="pptPreviewNum" class="ppt-p-num">Slide 1 / 1</div>
         </div>
 
-        <div class="ppt-strip-bar">
-          <div id="pptSlideStrip" class="ppt-strip"></div>
-          <button id="btnPptAddSlide" class="tb-btn lime-text">+ Slide</button>
-          <button id="btnPptDupSlide" class="tb-btn">⧉</button>
-          <button id="btnPptDelSlide" class="tb-btn danger-text">🗑</button>
-        </div>
+        <div id="pptSlideStrip" class="ppt-strip" style="margin-bottom:8px;"></div>
 
         <div class="ppt-form">
           <input id="pptSlideTitle" class="input-field" type="text" data-i18n-ph="pptSlideTitlePh" placeholder="Slide title..." />
           <textarea id="pptSlideBody" class="textarea-field" rows="3" data-i18n-ph="pptSlideBodyPh" placeholder="Slide bullet points (one per line)..."></textarea>
-          <div class="ppt-img-row">
-            <button id="btnPptAttachImg" class="btn-outline small-btn" data-i18n="btnAddImg">🖼️ Add Image</button>
-            <button id="btnPptClearImg" class="btn-outline small-btn hidden" data-i18n="btnRemoveImg">✕ Remove Image</button>
-          </div>
+          <textarea id="pptSlideNotes" class="textarea-field hidden" rows="2" placeholder="Speaker notes (for presenter)..."></textarea>
         </div>
 
         <div class="action-bar four-actions">
@@ -283,11 +398,10 @@
         </div>
       </div>
     </section>
+
     <!-- ================= TAB 3: TOOLS ================= -->
     <section id="tab-tools" class="tab-view">
-      <div class="section-head">
-        <span data-i18n="secTools">File Converters &amp; PDF Toolkit (100% Offline)</span>
-      </div>
+      <div class="section-head"><span data-i18n="secTools">File Converters &amp; PDF Toolkit (100% Offline)</span></div>
 
       <div class="tools-grid">
         <button id="toolPdfToDocx" class="tool-card">
@@ -309,9 +423,9 @@
         </button>
 
         <button id="toolImgToPdf" class="tool-card">
-          <div class="tool-ico cyan-glow">🖼️➔📄</div>
-          <div class="tool-name" data-i18n="tImgPdf">Image to PDF</div>
-          <div class="tool-desc" data-i18n="tImgPdfD">Combine photos into one A4 PDF</div>
+          <div class="tool-ico cyan-glow">📷➔📄</div>
+          <div class="tool-name" data-i18n="tImgPdf">Scan / Photo to PDF</div>
+          <div class="tool-desc" data-i18n="tImgPdfD">Camera or Gallery with photo editor</div>
         </button>
 
         <button id="toolMergePdf" class="tool-card">
@@ -347,8 +461,8 @@
       <div class="about-card">
         <img src="logo.png" alt="MICAH Office" class="about-logo" />
         <h2>MICAH <span>Office</span></h2>
-        <p class="version-pill">Version 2.0.0 • 100% Offline</p>
-        <p class="about-desc" data-i18n="aboutDesc">All-in-one offline document suite to read, create, edit Word/Excel/PowerPoint, and convert PDF ↔ DOC / PPT.</p>
+        <p class="version-pill">Version 3.0.0 • 100% Offline</p>
+        <p class="about-desc" data-i18n="aboutDesc">All-in-one offline document suite to read, create, scan, edit Word/Excel/Slides, and convert PDF ↔ DOC / PPT.</p>
         <div class="dev-row">
           <span>Developer: <b>Micah Tilahun</b></span>
           <button id="btnTelegramLink" class="link-pill">@micah_t</button>
@@ -366,18 +480,13 @@
             <option value="am">አማርኛ (Amharic)</option>
           </select>
         </div>
-
         <div class="setting-item">
           <div>
             <div class="s-title" data-i18n="setPaper">Paper Mode Default</div>
             <div class="s-sub" data-i18n="setPaperSub">White paper background for reading &amp; writing</div>
           </div>
-          <label class="switch">
-            <input id="settingPaperDefault" type="checkbox" checked />
-            <span class="slider"></span>
-          </label>
+          <label class="switch"><input id="settingPaperDefault" type="checkbox" checked /><span class="slider"></span></label>
         </div>
-
         <div class="setting-item">
           <div>
             <div class="s-title" data-i18n="setSaveLoc">Save Location</div>
@@ -385,14 +494,12 @@
           </div>
           <span class="badge-tag">Auto</span>
         </div>
-
         <div class="setting-item">
           <div>
             <div class="s-title" data-i18n="setDevice">Device Info</div>
             <div id="deviceInfoText" class="s-sub">Android Device</div>
           </div>
         </div>
-
         <div class="settings-btn-row">
           <button id="btnClearRecent" class="btn-outline full-btn" data-i18n="btnClearHist">🧹 Clear Saved History</button>
         </div>
@@ -400,26 +507,10 @@
     </section>
 
   </main>
-
   <!-- Floating Action Button -->
   <button id="fabCreate" class="fab-btn" title="Create">+</button>
 
-  <!-- Quick Create Bottom Sheet -->
-  <div id="createSheet" class="modal-backdrop hidden">
-    <div class="bottom-sheet">
-      <div class="sheet-handle"></div>
-      <h3 data-i18n="sheetTitle">Create New Document</h3>
-      <div class="sheet-grid">
-        <button class="sheet-item" data-create="word"><span class="q-badge badge-word">W</span> Word Doc</button>
-        <button class="sheet-item" data-create="excel"><span class="q-badge badge-excel">X</span> Excel Sheet</button>
-        <button class="sheet-item" data-create="ppt"><span class="q-badge badge-ppt">P</span> PPT Slides</button>
-        <button class="sheet-item" data-create="open"><span class="q-badge badge-pdf">📂</span> Open File</button>
-      </div>
-      <button id="btnCloseSheet" class="btn-outline full-btn" data-i18n="close">Close</button>
-    </div>
-  </div>
-
-  <!-- Fullscreen Document Reader Modal -->
+  <!-- CLEAN FULLSCREEN READER MODAL (Back + Title + ⋮ Menu ONLY) -->
   <div id="readerModal" class="fullscreen-modal hidden">
     <div class="reader-header">
       <button id="btnReaderClose" class="icon-btn">←</button>
@@ -427,33 +518,99 @@
         <div id="readerFileName" class="reader-fname">Document</div>
         <span id="readerFileBadge" class="reader-badge">PDF</span>
       </div>
-      <button id="btnReaderMode" class="icon-btn" title="Dark/Light">🌗</button>
-      <button id="btnReaderExportMenu" class="icon-btn cyan-ring" title="Save / Export / Share">⋮</button>
+      <button id="btnReaderMenu" class="icon-btn cyan-ring" title="Menu">⋮</button>
     </div>
 
-    <div id="readerToolbar" class="reader-toolbar">
-      <button id="btnPdfZoomOut" class="tb-btn hidden">−</button>
-      <span id="readerPageInfo" class="page-info hidden">1 pg</span>
-      <button id="btnPdfZoomIn" class="tb-btn hidden">+</button>
-      <button id="btnReaderSearchToggle" class="tb-btn">🔍 Search</button>
-      <button id="btnReaderEdit" class="tb-btn cyan-text">✏️ Edit</button>
-      <button id="btnReaderConvert" class="tb-btn lime-text hidden">⇄ Convert</button>
-      <button id="btnReaderSaveAs" class="tb-btn">💾 Save As</button>
-      <button id="btnReaderShare" class="tb-btn">↗ Share</button>
-    </div>
-
+    <!-- Search Bar (Pops up when Search is selected from ⋮ Menu) -->
     <div id="readerSearchBar" class="reader-search-bar hidden">
-      <input id="readerSearchInput" type="text" data-i18n-ph="readerSearchPh" placeholder="Search text inside document..." />
+      <input id="readerSearchInput" type="text" data-i18n-ph="readerSearchPh" placeholder="Find in document..." />
       <button id="btnReaderSearchGo" class="btn-blue small-btn" data-i18n="searchBtn">Find</button>
       <button id="btnSearchPrev" class="tb-btn" title="Previous">◀</button>
       <button id="btnSearchNext" class="tb-btn" title="Next">▶</button>
       <span id="readerSearchResult" class="search-res-txt"></span>
+      <button id="btnSearchClose" class="tb-btn danger-text" title="Close">✕</button>
     </div>
 
     <div id="readerContent" class="reader-content"></div>
   </div>
 
-  <!-- Save As Modal -->
+  <!-- CAMSCANNER STUDIO MODAL (Camera / Gallery + Photo Editor -> PDF) -->
+  <div id="scanStudioModal" class="fullscreen-modal hidden">
+    <div class="reader-header">
+      <button id="btnScanClose" class="icon-btn">←</button>
+      <div class="reader-title-wrap">
+        <div class="reader-fname" data-i18n="scanStudioTitle">MICAH CamScanner</div>
+        <span id="scanPageCountBadge" class="reader-badge">0 Pages</span>
+      </div>
+      <button id="btnScanAddCam" class="icon-btn" title="Camera">📷</button>
+      <button id="btnScanAddGal" class="icon-btn cyan-ring" title="Gallery">🖼️</button>
+    </div>
+
+    <div class="scan-stage">
+      <canvas id="scanPreviewCanvas" class="scan-preview-canvas"></canvas>
+      <div id="scanEmptyHint" class="empty-box" style="margin:auto;">
+        <div class="empty-ico">📷</div>
+        <p data-i18n="scanEmptyP">No scanned pages yet</p>
+        <span data-i18n="scanEmptyS">Use Camera or Gallery above to add pages</span>
+      </div>
+    </div>
+
+    <!-- Page Thumbnails Strip -->
+    <div id="scanThumbStrip" class="scan-thumb-strip"></div>
+
+    <!-- Photo Edit Controls -->
+    <div class="scan-edit-panel">
+      <div class="toolbar-scroll" style="margin-bottom:7px;">
+        <button class="tb-btn scan-flt-btn active" data-sflt="original">Original</button>
+        <button class="tb-btn scan-flt-btn" data-sflt="magic">✨ Magic Scan</button>
+        <button class="tb-btn scan-flt-btn" data-sflt="bw">◐ B&amp;W Doc</button>
+        <button class="tb-btn scan-flt-btn" data-sflt="gray">◑ Grayscale</button>
+        <button id="btnScanRotate" class="tb-btn cyan-text">↻ Rotate 90°</button>
+        <button id="btnScanCrop" class="tb-btn">✂️ Crop 10%</button>
+        <button id="btnScanReset" class="tb-btn">↺ Reset</button>
+        <button id="btnScanDelPage" class="tb-btn danger-text">🗑 Del Page</button>
+      </div>
+
+      <div class="scan-sliders">
+        <label>☀ <input id="scanBright" type="range" min="-60" max="60" value="0" /></label>
+        <label>◑ <input id="scanContrast" type="range" min="-50" max="80" value="0" /></label>
+      </div>
+
+      <div class="scan-bottom-bar">
+        <input id="scanPdfName" class="input-field" type="text" value="MICAH_Scan" placeholder="PDF name..." />
+        <button id="btnScanExportPdf" class="btn-lime" data-i18n="btnCreatePdf">📄 Create PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCAN SOURCE CHOICE MODAL (Camera vs Gallery) -->
+  <div id="scanChoiceModal" class="modal-backdrop hidden">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <h3 data-i18n="scanPickTitle">📷 Scan to PDF</h3>
+      <p class="dialog-sub" data-i18n="scanPickSub">Choose photo source, edit pages, and create PDF</p>
+      <div class="sheet-grid">
+        <button id="btnPickCamera" class="sheet-item"><span class="q-badge badge-word">📷</span> <span data-i18n="pickCam">Camera</span></button>
+        <button id="btnPickGallery" class="sheet-item"><span class="q-badge badge-excel">🖼️</span> <span data-i18n="pickGal">Gallery</span></button>
+      </div>
+      <button id="btnScanChoiceClose" class="btn-outline full-btn" data-i18n="close">Close</button>
+    </div>
+  </div>
+
+  <!-- FIND & REPLACE MODAL (Used by Word, Excel, Slides Review Tab) -->
+  <div id="findReplaceModal" class="modal-backdrop hidden">
+    <div class="dialog-card">
+      <h3>🔍 Find &amp; Replace</h3>
+      <input id="frFindInput" class="input-field" type="text" placeholder="Find text..." style="margin-top:10px;" />
+      <input id="frReplaceInput" class="input-field" type="text" placeholder="Replace with..." style="margin-top:8px;" />
+      <div class="dialog-actions">
+        <button id="btnFrCancel" class="btn-outline" data-i18n="cancel">Cancel</button>
+        <button id="btnFrConfirm" class="btn-lime">Replace All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAVE AS MODAL -->
   <div id="saveAsModal" class="modal-backdrop hidden">
     <div class="dialog-card">
       <h3 data-i18n="saveAsTitle">📝 Save As</h3>
@@ -467,17 +624,17 @@
     </div>
   </div>
 
-  <!-- Export & File Actions Modal -->
+  <!-- UNIVERSAL ACTION SHEET (Reader ⋮ Menu & Export Menus) -->
   <div id="exportModal" class="modal-backdrop hidden">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
-      <h3 id="exportModalTitle">📤 Export &amp; File Actions</h3>
+      <h3 id="exportModalTitle">Options</h3>
       <div id="exportOptionsGrid" class="sheet-grid"></div>
       <button id="btnExportClose" class="btn-outline full-btn" data-i18n="close">Close</button>
     </div>
   </div>
 
-  <!-- Fullscreen Slideshow Modal -->
+  <!-- FULLSCREEN SLIDESHOW MODAL -->
   <div id="slideshowModal" class="fullscreen-modal hidden">
     <div class="slideshow-stage" id="slideshowStage">
       <h1 id="ssTitle"></h1>
@@ -492,7 +649,7 @@
     </div>
   </div>
 
-  <!-- E-Signature Modal -->
+  <!-- E-SIGNATURE MODAL -->
   <div id="signModal" class="modal-backdrop hidden">
     <div class="dialog-card">
       <h3 data-i18n="signTitle">✍️ Draw Your Signature</h3>
@@ -507,7 +664,7 @@
     </div>
   </div>
 
-  <!-- Split PDF Modal -->
+  <!-- SPLIT PDF MODAL -->
   <div id="splitModal" class="modal-backdrop hidden">
     <div class="dialog-card">
       <h3 data-i18n="splitTitle">✂️ Split PDF Pages</h3>
@@ -523,29 +680,14 @@
 
   <!-- Bottom Navigation -->
   <nav class="bottom-nav">
-    <button class="nav-item active" data-tab="home">
-      <span class="nav-ico">🏠</span>
-      <span class="nav-lbl" data-i18n="navHome">Home</span>
-    </button>
-    <button class="nav-item" data-tab="create">
-      <span class="nav-ico">✨</span>
-      <span class="nav-lbl" data-i18n="navCreate">Create</span>
-    </button>
-    <button class="nav-item" data-tab="tools">
-      <span class="nav-ico">⚡</span>
-      <span class="nav-lbl" data-i18n="navTools">Tools</span>
-    </button>
-    <button class="nav-item" data-tab="settings">
-      <span class="nav-ico">⚙️</span>
-      <span class="nav-lbl" data-i18n="navSettings">Settings</span>
-    </button>
+    <button class="nav-item active" data-tab="home"><span class="nav-ico">🏠</span><span class="nav-lbl" data-i18n="navHome">Home</span></button>
+    <button class="nav-item" data-tab="create"><span class="nav-ico">✨</span><span class="nav-lbl" data-i18n="navCreate">Create</span></button>
+    <button class="nav-item" data-tab="tools"><span class="nav-ico">⚡</span><span class="nav-lbl" data-i18n="navTools">Tools</span></button>
+    <button class="nav-item" data-tab="settings"><span class="nav-ico">⚙️</span><span class="nav-lbl" data-i18n="navSettings">Settings</span></button>
   </nav>
 
   <!-- Loading Overlay & Toast -->
-  <div id="loadingOverlay" class="loading-overlay hidden">
-    <div class="spinner"></div>
-    <div id="loadingText">Processing...</div>
-  </div>
+  <div id="loadingOverlay" class="loading-overlay hidden"><div class="spinner"></div><div id="loadingText">Processing...</div></div>
   <div id="toastBox" class="toast-box hidden"></div>
 
   <!-- Hidden File Inputs -->
@@ -553,7 +695,7 @@
   <input id="inputPdfToDocx" type="file" class="hidden" accept="*/*" />
   <input id="inputDocxToPdf" type="file" class="hidden" accept="*/*" />
   <input id="inputPptToPdf" type="file" class="hidden" accept="*/*" />
-  <input id="inputImgToPdf" type="file" class="hidden" multiple accept="image/*" />
+  <input id="inputScanGallery" type="file" class="hidden" multiple accept="image/*" />
   <input id="inputMergePdf" type="file" class="hidden" multiple accept="*/*" />
   <input id="inputSplitPdf" type="file" class="hidden" accept="*/*" />
   <input id="inputPptImage" type="file" class="hidden" accept="image/*" />
@@ -567,6 +709,7 @@
   <script src="libs/pdf-lib.min.js"></script>
   <script src="libs/pdf.min.js"></script>
   <script src="app-core.js"></script>
+  <script src="app-editors.js"></script>
   <script src="app-tools.js"></script>
 </body>
 </html>
