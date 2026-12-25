@@ -37,7 +37,6 @@
 
     <!-- ================= TAB 1: HOME ================= -->
     <section id="tab-home" class="tab-view active">
-      <!-- Hero Action Banner -->
       <div class="hero-card">
         <div class="hero-text">
           <h2>ሁሉንም ሰነዶች በአንድ ቦታ</h2>
@@ -46,7 +45,6 @@
         <button id="homeOpenBtn" class="btn-lime full-btn">📂 ከስልክ ፋይል ክፈት (Open File)</button>
       </div>
 
-      <!-- Quick Create Grid -->
       <div class="section-head">
         <span>ፈጣን መፍጠሪያ (Quick Create)</span>
       </div>
@@ -73,7 +71,6 @@
         </button>
       </div>
 
-      <!-- Search & Filter -->
       <div class="search-wrap">
         <span class="search-ico">🔍</span>
         <input id="homeSearch" type="text" placeholder="በቅርቡ የተከፈቱ ወይም የተሰሩ ፋይሎችን ፈልግ..." />
@@ -88,7 +85,6 @@
         <button class="filter-chip" data-filter="txt">TXT</button>
       </div>
 
-      <!-- Recent & Saved Drafts -->
       <div class="section-head">
         <span>የቅርብ ጊዜ ፋይሎች (Recent &amp; Drafts)</span>
       </div>
@@ -150,7 +146,6 @@
           <button id="btnWordShare" class="btn-outline">↗ Share</button>
         </div>
       </div>
-
       <!-- EXCEL EDITOR -->
       <div id="editor-excel" class="editor-panel">
         <div class="editor-meta-row">
@@ -199,7 +194,6 @@
           </select>
         </div>
 
-        <!-- 16:9 Live Slide Preview -->
         <div id="pptPreviewCard" class="ppt-preview theme-navy">
           <div class="ppt-preview-body-wrap">
             <div class="ppt-preview-text">
@@ -211,7 +205,6 @@
           <div id="pptPreviewNum" class="ppt-p-num">Slide 1 / 1</div>
         </div>
 
-        <!-- Slide Strip -->
         <div class="ppt-strip-bar">
           <div id="pptSlideStrip" class="ppt-strip"></div>
           <button id="btnPptAddSlide" class="tb-btn lime-text">+ Slide</button>
@@ -219,7 +212,6 @@
           <button id="btnPptDelSlide" class="tb-btn danger-text">🗑</button>
         </div>
 
-        <!-- Active Slide Form -->
         <div class="ppt-form">
           <input id="pptSlideTitle" class="input-field" type="text" placeholder="የስላይዱ ርዕስ..." />
           <textarea id="pptSlideBody" class="textarea-field" rows="4" placeholder="የስላይዱ ዝርዝር ነጥቦች (በየመስመሩ ይጻፉ)..."></textarea>
@@ -281,7 +273,6 @@
         </button>
       </div>
 
-      <!-- Result Box -->
       <div id="toolStatusBox" class="status-card hidden">
         <div id="toolStatusTitle" class="status-title">ተሳክቷል!</div>
         <div id="toolStatusMsg" class="status-msg"></div>
@@ -416,4 +407,47 @@
   <!-- Bottom Navigation -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="home">
-      <span class="nav-
+      <span class="nav-ico">🏠</span>
+      <span class="nav-lbl">Home</span>
+    </button>
+    <button class="nav-item" data-tab="editor">
+      <span class="nav-ico">✏️</span>
+      <span class="nav-lbl">Editor</span>
+    </button>
+    <button class="nav-item" data-tab="tools">
+      <span class="nav-ico">⚡</span>
+      <span class="nav-lbl">Tools</span>
+    </button>
+    <button class="nav-item" data-tab="settings">
+      <span class="nav-ico">⚙️</span>
+      <span class="nav-lbl">Settings</span>
+    </button>
+  </nav>
+
+  <!-- Loading Overlay & Toast -->
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+    <div id="loadingText">በማዘጋጀት ላይ...</div>
+  </div>
+  <div id="toastBox" class="toast-box hidden"></div>
+
+  <!-- Hidden File Inputs -->
+  <input id="inputOpenAny" type="file" class="hidden" accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.pptx,.txt,.md,.json,.html,image/*" />
+  <input id="inputPdfToDocx" type="file" class="hidden" accept=".pdf,application/pdf" />
+  <input id="inputDocxToPdf" type="file" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+  <input id="inputImgToPdf" type="file" class="hidden" multiple accept="image/*" />
+  <input id="inputMergePdf" type="file" class="hidden" multiple accept=".pdf,application/pdf" />
+  <input id="inputSplitPdf" type="file" class="hidden" accept=".pdf,application/pdf" />
+  <input id="inputPptImage" type="file" class="hidden" accept="image/*" />
+
+  <!-- Bundled Offline Engines -->
+  <script src="libs/jszip.min.js"></script>
+  <script src="libs/mammoth.browser.min.js"></script>
+  <script src="libs/xlsx.full.min.js"></script>
+  <script src="libs/pptxgen.bundle.js"></script>
+  <script src="libs/pdf-lib.min.js"></script>
+  <script src="libs/pdf.min.js"></script>
+  <script src="app-core.js"></script>
+  <script src="app-tools.js"></script>
+</body>
+</html>
