@@ -49,11 +49,12 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String APP_URL = "https://appassets.androidplatform.net/assets/index.html";
-    private static final int MAX_OPEN_FILE_BYTES = 40 * 1024 * 1024;
 
     private WebView webView;
     private WebView printWebView;
@@ -64,13 +65,15 @@ public class MainActivity extends AppCompatActivity {
     private Uri pendingIncomingUri = null;
     private File cameraPhotoFile = null;
 
+    // Instant Zero-Base64 Native File Stream
+    private volatile Uri currentNativeUri = null;
+    private volatile String currentNativeMime = "application/octet-stream";
+    private int nativeFileCounter = 0;
+
     private final ActivityResultLauncher<String> cameraPermLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-                if (granted) {
-                    launchCameraInternal();
-                } else {
-                    Toast.makeText(this, "Camera permission is required to scan", Toast.LENGTH_SHORT).show();
-                }
+                if (granted) launchCameraInternal();
+                else Toast.makeText(this, "Camera permission is required to scan", Toast.LENGTH_SHORT).show();
             });
 
     private final ActivityResultLauncher<Uri> takePictureLauncher =
@@ -128,6 +131,19 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String path = request.getUrl().getPath();
+                if (path != null && path.startsWith("/nativefile/") && currentNativeUri != null) {
+                    try {
+                        InputStream is = getContentResolver().openInputStream(currentNativeUri);
+                        if (is != null) {
+                            Map<String, String> headers = new HashMap<>();
+                            headers.put("Cache-Control", "no-store");
+                            headers.put("Accept-Ranges", "none");
+                            return new WebResourceResponse(currentNativeMime, null, 200, "OK", headers, is);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
                 return assetLoader.shouldInterceptRequest(request.getUrl());
             }
 
@@ -170,12 +186,17 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 try {
-                    filePickerLauncher.launch(Intent.createChooser(intent, "Select File - MICAH Office"));
+                    filePickerLauncher.launch(intent);
                     return true;
                 } catch (Exception e) {
-                    filePathCallback = null;
-                    Toast.makeText(MainActivity.this, "Cannot open file picker", Toast.LENGTH_SHORT).show();
-                    return false;
+                    try {
+                        filePickerLauncher.launch(Intent.createChooser(intent, "Select File - MICAH Office"));
+                        return true;
+                    } catch (Exception ex) {
+                        filePathCallback = null;
+                        Toast.makeText(MainActivity.this, "Cannot open file picker", Toast.LENGTH_SHORT).show();
+                        return false;
+                    }
                 }
             }
         });
@@ -277,27 +298,16 @@ public class MainActivity extends AppCompatActivity {
                 String mimeType = resolver.getType(uri);
                 if (mimeType == null) mimeType = "application/octet-stream";
 
-                InputStream is = resolver.openInputStream(uri);
-                if (is == null) return;
-                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-                byte[] chunk = new byte[16384];
-                int n, total = 0;
-                while ((n = is.read(chunk)) != -1) {
-                    total += n;
-                    if (total > MAX_OPEN_FILE_BYTES) {
-                        is.close();
-                        runOnUiThread(() -> Toast.makeText(this, "File exceeds 40MB limit", Toast.LENGTH_LONG).show());
-                        return;
-                    }
-                    buffer.write(chunk, 0, n);
-                }
-                is.close();
+                currentNativeUri = uri;
+                currentNativeMime = mimeType;
+                nativeFileCounter++;
+                String streamUrl = "https://appassets.androidplatform.net/nativefile/" + nativeFileCounter;
 
-                String base64 = Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP);
                 JSONObject payload = new JSONObject();
                 payload.put("name", fileName);
                 payload.put("mime", mimeType);
-                payload.put("base64", base64);
+                payload.put("url", streamUrl);
+
                 String js = "window.onNativeFileOpened && window.onNativeFileOpened(" + payload.toString() + ");";
                 runOnUiThread(() -> webView.evaluateJavascript(js, null));
             } catch (Exception e) {
@@ -453,7 +463,7 @@ public class MainActivity extends AppCompatActivity {
         public String getAppInfo() {
             JSONObject info = new JSONObject();
             try {
-                info.put("version", "3.0.0");
+                info.put("version", "3.1.0");
                 info.put("sdk", Build.VERSION.SDK_INT);
                 info.put("device", Build.MANUFACTURER + " " + Build.MODEL);
             } catch (Exception ignored) {}
