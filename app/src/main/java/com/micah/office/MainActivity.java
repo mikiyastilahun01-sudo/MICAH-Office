@@ -11,12 +11,16 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.pdf.PdfRenderer;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
@@ -44,8 +48,10 @@ import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -65,8 +71,14 @@ public class MainActivity extends AppCompatActivity {
     private Uri pendingIncomingUri = null;
     private File cameraPhotoFile = null;
 
-    // Instant Zero-Base64 Native File Stream
+    // Unlimited Native Document & PdfRenderer State
+    private final Object pdfLock = new Object();
+    private PdfRenderer pdfRenderer = null;
+    private ParcelFileDescriptor pdfPfd = null;
+    private volatile int currentPdfDocId = 0;
     private volatile Uri currentNativeUri = null;
+    private volatile File currentNativeTempFile = null;
+    private volatile String currentNativeName = "Document.pdf";
     private volatile String currentNativeMime = "application/octet-stream";
     private int nativeFileCounter = 0;
 
@@ -80,6 +92,18 @@ public class MainActivity extends AppCompatActivity {
             registerForActivityResult(new ActivityResultContracts.TakePicture(), success -> {
                 if (Boolean.TRUE.equals(success) && cameraPhotoFile != null && cameraPhotoFile.exists()) {
                     processCapturedCameraPhoto(cameraPhotoFile);
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> nativeDocPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null && result.getData().getData() != null) {
+                    Uri uri = result.getData().getData();
+                    try {
+                        int flags = result.getData().getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+                        getContentResolver().takePersistableUriPermission(uri, flags != 0 ? flags : Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) {}
+                    deliverUriToWebView(uri, false);
                 }
             });
 
@@ -131,20 +155,25 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                String path = request.getUrl().getPath();
-                if (path != null && path.startsWith("/nativefile/") && currentNativeUri != null) {
+                Uri reqUri = request.getUrl();
+                String path = reqUri.getPath();
+
+                if (path != null && path.startsWith("/nativepdf/page/")) {
+                    return handleNativePdfPageRequest(reqUri, path);
+                }
+
+                if (path != null && path.startsWith("/nativefile/")) {
                     try {
-                        InputStream is = getContentResolver().openInputStream(currentNativeUri);
+                        InputStream is = openCurrentNativeInputStream();
                         if (is != null) {
                             Map<String, String> headers = new HashMap<>();
                             headers.put("Cache-Control", "no-store");
-                            headers.put("Accept-Ranges", "none");
                             return new WebResourceResponse(currentNativeMime, null, 200, "OK", headers, is);
                         }
-                    } catch (Exception ignored) {
-                    }
+                    } catch (Exception ignored) {}
                 }
-                return assetLoader.shouldInterceptRequest(request.getUrl());
+
+                return assetLoader.shouldInterceptRequest(reqUri);
             }
 
             @Override
@@ -154,7 +183,7 @@ public class MainActivity extends AppCompatActivity {
                 if (pendingIncomingUri != null) {
                     Uri uri = pendingIncomingUri;
                     pendingIncomingUri = null;
-                    deliverUriToWebView(uri);
+                    deliverUriToWebView(uri, false);
                 }
             }
 
@@ -216,6 +245,80 @@ public class MainActivity extends AppCompatActivity {
         webView.loadUrl(APP_URL);
     }
 
+    @Override
+    protected void onDestroy() {
+        closeNativePdfInternal();
+        super.onDestroy();
+    }
+
+    private InputStream openCurrentNativeInputStream() throws Exception {
+        File tmp = currentNativeTempFile;
+        if (tmp != null && tmp.exists()) return new FileInputStream(tmp);
+        Uri uri = currentNativeUri;
+        if (uri != null) return getContentResolver().openInputStream(uri);
+        return null;
+    }
+
+    private WebResourceResponse handleNativePdfPageRequest(Uri reqUri, String path) {
+        try {
+            String[] parts = path.split("/");
+            if (parts.length < 5) return null;
+            int docId = Integer.parseInt(parts[3]);
+            int pageIndex = Integer.parseInt(parts[4]);
+            int reqW = 960;
+            String wParam = reqUri.getQueryParameter("w");
+            if (wParam != null) {
+                try { reqW = Math.max(320, Math.min(2200, Integer.parseInt(wParam))); } catch (Exception ignored) {}
+            }
+
+            Bitmap bmp;
+            synchronized (pdfLock) {
+                if (pdfRenderer == null || docId != currentPdfDocId) return null;
+                if (pageIndex < 0 || pageIndex >= pdfRenderer.getPageCount()) return null;
+                PdfRenderer.Page page = pdfRenderer.openPage(pageIndex);
+                try {
+                    int pw = Math.max(1, page.getWidth());
+                    int ph = Math.max(1, page.getHeight());
+                    int targetW = reqW;
+                    int targetH = Math.max(1, Math.round(targetW * ((float) ph / pw)));
+                    if (targetH > 3200) {
+                        targetH = 3200;
+                        targetW = Math.max(1, Math.round(targetH * ((float) pw / ph)));
+                    }
+                    bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(bmp);
+                    canvas.drawColor(Color.WHITE);
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                } finally {
+                    page.close();
+                }
+            }
+
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 86, baos);
+            bmp.recycle();
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            return new WebResourceResponse("image/jpeg", null, 200, "OK", headers, new ByteArrayInputStream(baos.toByteArray()));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void closeNativePdfInternal() {
+        synchronized (pdfLock) {
+            currentPdfDocId++;
+            if (pdfRenderer != null) {
+                try { pdfRenderer.close(); } catch (Exception ignored) {}
+                pdfRenderer = null;
+            }
+            if (pdfPfd != null) {
+                try { pdfPfd.close(); } catch (Exception ignored) {}
+                pdfPfd = null;
+            }
+        }
+    }
     private void launchCameraInternal() {
         try {
             File dir = new File(getCacheDir(), "shared");
@@ -274,6 +377,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }).start();
     }
+
     @Override
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
@@ -285,33 +389,114 @@ public class MainActivity extends AppCompatActivity {
         if (intent == null) return;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
             Uri uri = intent.getData();
-            if (pageLoaded) deliverUriToWebView(uri);
+            if (pageLoaded) deliverUriToWebView(uri, false);
             else pendingIncomingUri = uri;
         }
     }
 
-    private void deliverUriToWebView(Uri uri) {
+    private void deliverUriToWebView(Uri uri, boolean fromHistory) {
         new Thread(() -> {
             try {
                 ContentResolver resolver = getContentResolver();
                 String fileName = getFileNameFromUri(uri);
+                long fileSize = getFileSizeFromUri(uri);
                 String mimeType = resolver.getType(uri);
                 if (mimeType == null) mimeType = "application/octet-stream";
 
+                boolean isPdf = "application/pdf".equalsIgnoreCase(mimeType)
+                        || fileName.toLowerCase().endsWith(".pdf");
+
                 currentNativeUri = uri;
+                currentNativeName = fileName;
                 currentNativeMime = mimeType;
+                currentNativeTempFile = null;
                 nativeFileCounter++;
                 String streamUrl = "https://appassets.androidplatform.net/nativefile/" + nativeFileCounter;
+
+                if (isPdf) {
+                    closeNativePdfInternal();
+                    ParcelFileDescriptor pfd = null;
+                    PdfRenderer renderer = null;
+                    File tempFile = null;
+
+                    try {
+                        pfd = resolver.openFileDescriptor(uri, "r");
+                        if (pfd != null) {
+                            renderer = new PdfRenderer(pfd);
+                        }
+                    } catch (Exception directErr) {
+                        if (pfd != null) { try { pfd.close(); } catch (Exception ignored) {} }
+                        pfd = null;
+                        renderer = null;
+                    }
+
+                    if (renderer == null) {
+                        tempFile = new File(getCacheDir(), "native_pdf_active.pdf");
+                        try (InputStream in = resolver.openInputStream(uri);
+                             FileOutputStream out = new FileOutputStream(tempFile)) {
+                            if (in == null) throw new Exception("Cannot open PDF stream");
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                        }
+                        if (fileSize <= 0) fileSize = tempFile.length();
+                        pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY);
+                        renderer = new PdfRenderer(pfd);
+                    }
+
+                    int docId;
+                    int pageCount;
+                    int pageW = 595;
+                    int pageH = 842;
+                    synchronized (pdfLock) {
+                        pdfPfd = pfd;
+                        pdfRenderer = renderer;
+                        currentNativeTempFile = tempFile;
+                        currentPdfDocId++;
+                        docId = currentPdfDocId;
+                        pageCount = pdfRenderer.getPageCount();
+                        if (pageCount > 0) {
+                            PdfRenderer.Page p0 = pdfRenderer.openPage(0);
+                            pageW = Math.max(1, p0.getWidth());
+                            pageH = Math.max(1, p0.getHeight());
+                            p0.close();
+                        }
+                    }
+
+                    JSONObject payload = new JSONObject();
+                    payload.put("docId", docId);
+                    payload.put("name", fileName);
+                    payload.put("pageCount", pageCount);
+                    payload.put("pageW", pageW);
+                    payload.put("pageH", pageH);
+                    payload.put("size", fileSize);
+                    payload.put("uri", uri.toString());
+                    payload.put("streamUrl", streamUrl);
+                    payload.put("fromHistory", fromHistory);
+
+                    String js = "window.onNativePdfOpened && window.onNativePdfOpened(" + payload.toString() + ");";
+                    runOnUiThread(() -> webView.evaluateJavascript(js, null));
+                    return;
+                }
 
                 JSONObject payload = new JSONObject();
                 payload.put("name", fileName);
                 payload.put("mime", mimeType);
                 payload.put("url", streamUrl);
+                payload.put("size", fileSize);
+                payload.put("uri", uri.toString());
+                payload.put("fromHistory", fromHistory);
 
                 String js = "window.onNativeFileOpened && window.onNativeFileOpened(" + payload.toString() + ");";
                 runOnUiThread(() -> webView.evaluateJavascript(js, null));
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "Failed to open file: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> {
+                    if (fromHistory) {
+                        webView.evaluateJavascript("window.onNativeUriFailed && window.onNativeUriFailed();", null);
+                    } else {
+                        Toast.makeText(this, "Failed to open file: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                });
             }
         }).start();
     }
@@ -332,12 +517,127 @@ public class MainActivity extends AppCompatActivity {
         return name;
     }
 
+    private long getFileSizeFromUri(Uri uri) {
+        long size = 0;
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri, null, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (idx >= 0) size = cursor.getLong(idx);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return size;
+    }
+
     private String sanitizeFileName(String name) {
         if (name == null || name.trim().isEmpty()) return "MICAH_Document.txt";
         return name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
     }
-
     private class AndroidBridge {
+
+        @JavascriptInterface
+        public void openNativeDocumentPicker() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try {
+                    nativeDocPickerLauncher.launch(intent);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Cannot open file picker", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openNativeUri(String uriStr) {
+            if (uriStr == null || uriStr.trim().isEmpty()) return;
+            deliverUriToWebView(Uri.parse(uriStr), true);
+        }
+
+        @JavascriptInterface
+        public void closeNativePdf() {
+            closeNativePdfInternal();
+        }
+
+        @JavascriptInterface
+        public String saveCurrentNativeFile(String customName) {
+            JSONObject res = new JSONObject();
+            try {
+                String safeName = sanitizeFileName((customName == null || customName.trim().isEmpty()) ? currentNativeName : customName);
+                String safeMime = (currentNativeMime == null || currentNativeMime.isEmpty()) ? "application/octet-stream" : currentNativeMime;
+                String savedPath;
+
+                try (InputStream in = openCurrentNativeInputStream()) {
+                    if (in == null) throw new Exception("No active file stream");
+                    byte[] buf = new byte[65536];
+                    int n;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                        values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MICAH Office");
+                        Uri outUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                        if (outUri == null) throw new Exception("MediaStore insert failed");
+                        try (OutputStream out = getContentResolver().openOutputStream(outUri)) {
+                            if (out == null) throw new Exception("Cannot open output stream");
+                            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                        }
+                        savedPath = "Downloads/MICAH Office/" + safeName;
+                    } else {
+                        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MICAH Office");
+                        if (!dir.exists() && !dir.mkdirs()) {
+                            dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "MICAH Office");
+                            dir.mkdirs();
+                        }
+                        File outFile = new File(dir, safeName);
+                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                            while ((n = in.read(buf)) != -1) fos.write(buf, 0, n);
+                        }
+                        savedPath = outFile.getAbsolutePath();
+                    }
+                }
+                res.put("ok", true);
+                res.put("fileName", safeName);
+                res.put("path", savedPath);
+            } catch (Exception e) {
+                try { res.put("ok", false); res.put("error", e.getMessage()); } catch (Exception ignored) {}
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface
+        public void shareCurrentNativeFile() {
+            new Thread(() -> {
+                try {
+                    String safeName = sanitizeFileName(currentNativeName);
+                    String safeMime = (currentNativeMime == null || currentNativeMime.isEmpty()) ? "*/*" : currentNativeMime;
+                    File shareDir = new File(getCacheDir(), "shared");
+                    if (!shareDir.exists()) shareDir.mkdirs();
+                    File file = new File(shareDir, safeName);
+                    try (InputStream in = openCurrentNativeInputStream();
+                         FileOutputStream fos = new FileOutputStream(file)) {
+                        if (in == null) throw new Exception("No active file");
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) != -1) fos.write(buf, 0, n);
+                    }
+                    Uri shareUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", file);
+                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                    shareIntent.setType(safeMime);
+                    shareIntent.putExtra(Intent.EXTRA_STREAM, shareUri);
+                    shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    runOnUiThread(() -> startActivity(Intent.createChooser(shareIntent, "Share via MICAH Office")));
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                }
+            }).start();
+        }
 
         @JavascriptInterface
         public void openCamera() {
@@ -358,7 +658,6 @@ public class MainActivity extends AppCompatActivity {
                 String safeName = sanitizeFileName(fileName);
                 String safeMime = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
                 byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-
                 String savedPath;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues values = new ContentValues();
@@ -382,7 +681,6 @@ public class MainActivity extends AppCompatActivity {
                     try (FileOutputStream fos = new FileOutputStream(outFile)) { fos.write(bytes); }
                     savedPath = outFile.getAbsolutePath();
                 }
-
                 res.put("ok", true);
                 res.put("fileName", safeName);
                 res.put("path", savedPath);
@@ -463,7 +761,7 @@ public class MainActivity extends AppCompatActivity {
         public String getAppInfo() {
             JSONObject info = new JSONObject();
             try {
-                info.put("version", "3.1.0");
+                info.put("version", "4.0.0 Native PDF");
                 info.put("sdk", Build.VERSION.SDK_INT);
                 info.put("device", Build.MANUFACTURER + " " + Build.MODEL);
             } catch (Exception ignored) {}
